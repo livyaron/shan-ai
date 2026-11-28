@@ -1007,7 +1007,7 @@ class LoadResource(Base):
     id         = Column(Integer, primary_key=True)
     name       = Column(String(120), unique=True, nullable=False)
     kind       = Column(String(16), nullable=False, default="internal")   # internal | contractor | equipment
-    unit       = Column(String(32), nullable=False, default="משרה")
+    unit       = Column(String(32), nullable=False, default="אחוז משרה")   # load_assumptions.PERCENT_UNIT
     is_active  = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

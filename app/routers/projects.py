@@ -633,7 +633,8 @@ async def load_page(
         "projects": sorted(({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
                              "fc": p["fc"].isoformat() if p.get("fc") else None} for p in base["projects"]),
                            key=lambda p: p["name"]),
-        "resources": {str(r.id): f"{r.name} ({r.unit})" for r in base.get("resources") or []},
+        "resources": {str(r.id): f"{r.name} ({'אנשים' if r.unit == la.PERCENT_UNIT else r.unit})"
+                      for r in base.get("resources") or []},
         "reasons": le.REASONS, "saved": [{"id": s.id, "name": s.name, "as_of": s.as_of.isoformat() if s.as_of else None,
                                           "changes": s.changes, "by": s.created_by} for s in saved],
         "types": la.TYPES, "total": len(base["projects"]),
@@ -728,6 +729,7 @@ async def load_assumptions_page(
         "rows": la.table(ptype, station, data["manual"], comp, data["requirements"]),
         "resources": [r for r in data["resources"] if r.is_active], "min_n": la.MIN_N,
         "coverage": la.coverage(data["manual"], comp),
+        "percent_unit": la.PERCENT_UNIT, "default_percent": la.DEFAULT_PERCENT,
     })
 
 

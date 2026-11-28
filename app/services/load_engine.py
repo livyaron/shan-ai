@@ -222,10 +222,12 @@ def freeze_windows(windows: list[tuple[str, date, date]], frm: date, days: int) 
 
 # ---------------------------------------------------------------- monthly series
 
-def _req_lookup(reqs: list[Any]) -> dict[tuple[str, str, str], dict[int, float]]:
+def _req_lookup(reqs: list[Any], units: dict[int, str] | None = None) -> dict[tuple[str, str, str], dict[int, float]]:
+    """Requirements in the load's unit — a percent of a position becomes people."""
     out: dict[tuple[str, str, str], dict[int, float]] = defaultdict(dict)
     for q in reqs:
-        out[(q.project_type, q.station_type or la.ALL, q.stage)][q.resource_id] = q.quantity
+        out[(q.project_type, q.station_type or la.ALL, q.stage)][q.resource_id] = la.people(
+            q.quantity, (units or {}).get(q.resource_id))
     return out
 
 
@@ -340,5 +342,6 @@ async def snapshot(session) -> dict[str, Any]:
         return {"as_of": None, "projects": [], "months": []}
     months = months_between(FIRST_MONTH, add_months(_month_start(as_of), HORIZON_MONTHS))
     return {"as_of": as_of, "projects": projects, "months": months, "manual": data["manual"],
-            "computed": la.computed(data["frames"], classes), "req": _req_lookup(data["requirements"]),
+            "computed": la.computed(data["frames"], classes),
+            "req": _req_lookup(data["requirements"], {r.id: r.unit for r in data["resources"]}),
             "actual": actual_by_month(snaps, classes, months, as_of), "resources": data["resources"]}
