@@ -236,20 +236,53 @@ async def project_delays_page(
                                            if r["project_id"] in allowed}
     return templates.TemplateResponse("project_delays.html", {
         "request": request, "current_user": current_user, "data": data,
-        "whole_division": allowed is None, "fc_chance": await _fc_chance(session, idents),
+        "whole_division": allowed is None, "fc_chance": await _fc_chance(session, idents, data.get("projects")),
         "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
     })
 
 
-async def _fc_chance(session: AsyncSession, allowed: set | None) -> dict | None:
-    """fc_feasibility for the identifiers a viewer may see (None = all); a
-    failure hides the block, never the page."""
+async def _fc_chance(session: AsyncSession, allowed: set | None, history: list | None = None) -> dict | None:
+    """fc_feasibility for the identifiers a viewer may see (None = all), with
+    the past (forecast_reliability rows) when given; a failure hides the block,
+    never the page."""
     from app.services import fc_feasibility
     try:
-        return await fc_feasibility.compute(session, allowed)
+        return await fc_feasibility.compute(session, allowed, history)
     except Exception:  # noqa: BLE001 — the page stands without this block
         logger.exception("fc_feasibility failed")
         return None
+
+
+@router.get("/risks", response_class=HTMLResponse)
+async def project_risks_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """ניתוח סיכונים: the chance to meet each project's energization date,
+    against how its date moved so far. Scoped like the delays page; numbers
+    from fc_feasibility + forecast_reliability (code, no LLM)."""
+    from app.services import forecast_reliability, insight_access, lessons_project_link as lpl, pattern_service
+    scope = await insight_access.scope_for(session, current_user)
+    if not scope.allowed:
+        raise HTTPException(status_code=403, detail=insight_access.NO_ACCESS)
+    frames, _ = await pattern_service.frames_and_patterns(session)
+    allowed = None if insight_access.sees_all(scope) else forecast_reliability.visible_ids(
+        frames, lambda sectors, manager: insight_access.sees_project(scope, sectors, manager))
+    hist = pattern_service._plain(forecast_reliability.analyse(frames, allowed=allowed, with_projects=True))
+    idents = None if allowed is None else {r["identifier"] for r in frames.projects.to_dict("records")
+                                           if r["project_id"] in allowed}
+    from app.services import fc_feasibility
+    try:
+        risk = await fc_feasibility.compute(session, idents, hist.get("projects") or [])
+    except Exception:  # noqa: BLE001
+        logger.exception("fc_feasibility failed")
+        risk = None
+    return templates.TemplateResponse("project_risks.html", {
+        "request": request, "current_user": current_user, "risk": risk,
+        "past": {"move_sizes": hist.get("move_sizes"), "all": hist.get("all")},
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"}, "whole_division": allowed is None,
+    })
 
 
 def _blockers_scope_key(scope) -> str:
@@ -368,8 +401,12 @@ async def project_insights_page(
     from app.services import exec_summary, project_kpis
     kpi_board = project_kpis.board(view["projects"], p.get("as_of"), await exec_summary.latest(session))
     from app.services import lessons_project_link as lpl
+    from app.services import forecast_reliability, pattern_service as _ps
+    _frames, _ = await _ps.frames_and_patterns(session)
+    # the past joins by identifier onto rows already limited to this viewer's projects
+    _hist = forecast_reliability.analyse(_frames, with_projects=True).get("projects") or []
     fc_chance = await _fc_chance(session, None if insight_access.sees_all(scope)
-                                 else {x["identifier"] for x in view["projects"]})
+                                 else {x["identifier"] for x in view["projects"]}, _hist)
     return templates.TemplateResponse("project_insights.html", {
         "request": request,
         "current_user": current_user,

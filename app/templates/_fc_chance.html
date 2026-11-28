@@ -26,12 +26,12 @@
 {%- endmacro %}
 
 {% macro chip(row) -%}
-<span class="ffx-chip lv-{{ row.level }}">{{ {'red': 'לא סביר', 'yellow': 'בסיכון', 'green': 'סביר', 'past': 'FC עבר'}[row.level] }}</span>
+<span class="ffx-chip lv-{{ row.level }}">{{ {'red': 'לא סביר', 'yellow': 'בסיכון', 'green': 'סביר', 'past': 'התאריך עבר'}[row.level] }}</span>
 {%- endmacro %}
 
 {% macro rows_table(rows) -%}
 <table>
-    <tr><th>פרויקט</th><th>שלב</th><th>FC</th><th>חודשים עד FC</th><th>נדרש לפי ההנחות</th><th>יחס</th><th>סיכוי</th><th></th></tr>
+    <tr><th>פרויקט</th><th>שלב</th><th>תאריך חשמול מסתמן</th><th>חודשים עד תאריך החשמול</th><th>נדרש לפי ההנחות</th><th>יחס</th><th>סיכוי</th><th></th></tr>
     {% for r in rows %}
     <tr>
         <td><a href="/dashboard/projects/p/{{ r.identifier|urlencode }}">{{ r.name }}</a></td>
@@ -49,7 +49,7 @@
 
 {% macro note(ff) -%}
 <div class="ffx-note">
-    יחס = הזמן שנותר עד FC ÷ הזמן שהשלבים שנותרו דורשים לפי הנחות היסוד (ידני → מחושב → ברירת מחדל).
+    יחס = הזמן שנותר עד תאריך החשמול ÷ הזמן שהשלבים שנותרו דורשים לפי הנחות היסוד (ידני → מחושב → ברירת מחדל).
     סיכוי = התפלגות לוג־נורמלית סביב ההנחות (פיזור {{ ff.sigma }}): יחס 1 = 50%, 0.8 = 33%, 0.5 = 8%.
     מתחת ל-{{ ff.red }} — לא סביר, מתחת ל-{{ ff.yellow }} — בסיכון.
     {% if ff.portfolio.defaulted %}<b>{{ ff.portfolio.defaulted }} מתוך {{ ff.portfolio.n }} נשענים על ברירת מחדל בשלב אחד לפחות — המספרים ישתפרו ככל שהמשכים בדף הנחות היסוד יאושרו.</b>{% endif %}
@@ -57,31 +57,31 @@
 {%- endmacro %}
 
 {# Portfolio: the patterns page and the delays page #}
-{% macro portfolio(ff, title='🎯 סיכוי לעמוד ב-FC — כלל הפרויקטים') -%}
+{% macro portfolio(ff, title='🎯 סיכוי לעמוד בתאריך החשמול המסתמן — כלל הפרויקטים') -%}
 {% set pf = ff.portfolio %}
 {% if pf.n %}
 {{ styles() }}
 <section class="ffx" id="fc-chance">
     <h2>{{ title }}</h2>
-    <div class="ffx-lead">האם הזמן שנותר עד התאריך המסתמן מספיק לכל השלבים שנותרו. FC נשאר העוגן — כאן נבדקת הסבירות שלו.</div>
+    <div class="ffx-lead">האם הזמן שנותר עד התאריך המסתמן מספיק לכל השלבים שנותרו. תאריך החשמול המסתמן נשאר העוגן — כאן נבדקת הסבירות שלו.</div>
     <div class="ffx-row">
-        <div><div class="ffx-k">צפויים לעמוד ב-FC</div><div class="ffx-big">{{ pf.expected|round|int }}<small>מתוך {{ pf.n }} · {{ pf.share }}%</small></div></div>
+        <div><div class="ffx-k">צפויים לעמוד בתאריך החשמול</div><div class="ffx-big">{{ pf.expected|round|int }}<small>מתוך {{ pf.n }} · {{ pf.share }}%</small></div></div>
         <div><div class="ffx-k">טווח סביר (P10–P90)</div><div class="ffx-big" style="font-size:1.5rem"><bdi dir="ltr">{{ pf.p10 }}–{{ pf.p90 }}</bdi></div></div>
         <div><div class="ffx-k">לא סביר</div><div class="ffx-big" style="font-size:1.5rem;color:#ff8a8d">{{ pf.by_level.red }}</div></div>
-        <div><div class="ffx-k">FC כבר עבר</div><div class="ffx-big" style="font-size:1.5rem;color:#ff8a8d">{{ pf.by_level.past }}</div></div>
+        <div><div class="ffx-k">התאריך כבר עבר</div><div class="ffx-big" style="font-size:1.5rem;color:#ff8a8d">{{ pf.by_level.past }}</div></div>
     </div>
-    <div class="ffx-bar" role="img" aria-label="פילוח הפרויקטים לפי סבירות FC">
+    <div class="ffx-bar" role="img" aria-label="פילוח הפרויקטים לפי סבירות תאריך החשמול">
         {% for k in ['past', 'red', 'yellow', 'green'] %}{% if pf.by_level[k] %}<span class="lv-{{ k }}" style="flex:{{ pf.by_level[k] }}" title="{{ pf.by_level[k] }}"></span>{% endif %}{% endfor %}
     </div>
     <div class="ffx-leg">
-        <span><i class="lv-past"></i>FC עבר {{ pf.by_level.past }}</span>
+        <span><i class="lv-past"></i>התאריך עבר {{ pf.by_level.past }}</span>
         <span><i class="lv-red"></i>לא סביר {{ pf.by_level.red }}</span>
         <span><i class="lv-yellow"></i>בסיכון {{ pf.by_level.yellow }}</span>
         <span><i class="lv-green"></i>סביר {{ pf.by_level.green }}</span>
     </div>
     {% if ff.by_type %}
     <table>
-        <tr><th>סוג פרויקט</th><th>פרויקטים</th><th>צפויים לעמוד</th><th>לא סביר</th><th>FC עבר</th></tr>
+        <tr><th>סוג פרויקט</th><th>פרויקטים</th><th>צפויים לעמוד</th><th>לא סביר</th><th>התאריך עבר</th></tr>
         {% for k, t in ff.by_type|dictsort %}
         <tr><td>{{ (type_labels or {}).get(k, k) }}</td><td class="n">{{ t.n }}</td><td class="n">{{ t.expected|round|int }} ({{ t.share }}%)</td><td class="n">{{ t.by_level.red }}</td><td class="n">{{ t.by_level.past }}</td></tr>
         {% endfor %}
@@ -90,7 +90,7 @@
     {% set low = ff.rows|selectattr('level', 'in', ['past', 'red'])|list %}
     {% if low %}
     <details>
-        <summary>{{ low|length }} פרויקטים שה-FC שלהם לא סביר או כבר עבר — הנמוכים ראשונים</summary>
+        <summary>{{ low|length }} פרויקטים שתאריך החשמול שלהם לא סביר או כבר עבר — הנמוכים ראשונים</summary>
         {{ rows_table(low) }}
     </details>
     {% endif %}
@@ -104,21 +104,21 @@
 {% if r %}
 {{ styles() }}
 <section class="ffx" id="fc-chance">
-    <h2>🎯 סיכוי לעמוד ב-FC · {{ chip(r) }}</h2>
+    <h2>🎯 סיכוי לעמוד בתאריך החשמול המסתמן · {{ chip(r) }}</h2>
     <div class="ffx-row">
         <div><div class="ffx-k">סיכוי לעמוד בתאריך המסתמן</div><div class="ffx-big">{{ (r.p * 100)|round|int }}%</div></div>
-        <div><div class="ffx-k">חודשים עד FC ({{ r.fc|il_date }})</div><div class="ffx-big" style="font-size:1.5rem">{{ r.available_months }}</div></div>
+        <div><div class="ffx-k">חודשים עד תאריך החשמול ({{ r.fc|il_date }})</div><div class="ffx-big" style="font-size:1.5rem">{{ r.available_months }}</div></div>
         <div><div class="ffx-k">נדרש לפי ההנחות</div><div class="ffx-big" style="font-size:1.5rem">{{ r.needed_months }}</div></div>
         <div><div class="ffx-k">חשמול לפי ההנחות</div><div class="ffx-big" style="font-size:1.5rem">{{ r.forward|il_date }}</div></div>
     </div>
     {% if r.level in ['red', 'yellow'] %}
-    <div class="ffx-lead" style="margin:.7rem 0 0">כדי לעמוד ב-FC כל השלבים שנותרו צריכים לרוץ ב-{{ (r.ratio * 100)|round|int }}% מהמשך שבהנחות — כל שלב נדחס באותו יחס בגרף העומסים.</div>
+    <div class="ffx-lead" style="margin:.7rem 0 0">כדי לעמוד בתאריך החשמול כל השלבים שנותרו צריכים לרוץ ב-{{ (r.ratio * 100)|round|int }}% מהמשך שבהנחות — כל שלב נדחס באותו יחס בגרף העומסים.</div>
     {% elif r.level == 'past' %}
-    <div class="ffx-lead" style="margin:.7rem 0 0">התאריך המסתמן כבר עבר והפרויקט עדיין לא מחושמל — נדרש עדכון FC בקובץ.</div>
+    <div class="ffx-lead" style="margin:.7rem 0 0">התאריך המסתמן כבר עבר והפרויקט עדיין לא מחושמל — נדרש עדכון תאריך החשמול המסתמן בקובץ.</div>
     {% endif %}
     {% if r.anchor == 'dev' %}<div class="ffx-lead" style="margin:.5rem 0 0">אין תאריך מסתמן בקובץ — העוגן הוא תאריך תוכנית הפיתוח ({{ r.fc|il_date }}).</div>{% endif %}
     {% if r.compressed %}
-    <div class="ffx-lead" style="margin:.7rem 0 .2rem">⚠️ <b>שיבוץ FC-constrained — לא תחזית הנדסית.</b> יחס הדחיסה: {{ r.compressed.ratio }}. כך השלבים מוצגים בגרף העומסים:</div>
+    <div class="ffx-lead" style="margin:.7rem 0 .2rem">⚠️ <b>שיבוץ שיבוץ מותאם לתאריך החשמול המסתמן — לא תחזית הנדסית.</b> יחס הדחיסה: {{ r.compressed.ratio }}. כך השלבים מוצגים בגרף העומסים:</div>
     <table>
         <tr><th>שלב</th><th>משך מקורי (ח׳)</th><th>אחרי דחיסה (ח׳)</th><th>התחלה</th><th>סיום</th></tr>
         {% for x in r.compressed.stages %}
