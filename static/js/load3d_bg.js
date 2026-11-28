@@ -12,6 +12,7 @@ const SMALL = matchMedia('(max-width: 700px)').matches;
 
 async function start() {
     if (!canvas) return;
+    document.documentElement.appendChild(canvas);   // out of <body>'s transform, so it stays fixed
     let T, GLTFLoader, MeshoptDecoder, EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
     try {
         [T, { GLTFLoader }, { MeshoptDecoder }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([

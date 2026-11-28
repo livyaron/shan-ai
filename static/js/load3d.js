@@ -78,7 +78,9 @@
         clone.style.transform = ''; clone.style.opacity = '1';
         clone.querySelectorAll('svg').forEach(s => { s.style.width = '100%'; s.style.height = 'auto'; s.removeAttribute('width'); s.removeAttribute('height'); });
         card.appendChild(x); card.appendChild(clone); ov.appendChild(card);
-        body.appendChild(ov); body.classList.add('zoom-open');
+        // on <html>, not <body>: the page transition leaves a transform on <body>,
+        // and a transformed ancestor turns position:fixed into position:absolute
+        document.documentElement.appendChild(ov); body.classList.add('zoom-open');
         ov.addEventListener('click', e => { if (e.target === ov || e.target === x) close(); });
         document.addEventListener('keydown', onKey);
         if (REDUCED || !G) return;
