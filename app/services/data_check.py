@@ -27,7 +27,7 @@ from app.services import project_visual as pv
 from app.services import stage_sectors as ss
 
 MOBILITY = "mobility"
-KINDS = ("station", "type_unknown", "type_mismatch", "missing_type", "to_create", "bad_link",
+KINDS = ("station", "no_site", "type_unknown", "type_mismatch", "missing_type", "to_create", "bad_link",
          "no_stage", "out_of_scope", "closed_active")
 
 _ACTIVE_SQL = text("""
@@ -50,15 +50,19 @@ _SITE_SQL = text("""
     SELECT TRIM(site) AS site, station_type FROM lessons.projects
     WHERE COALESCE(station_type_set, true) AND COALESCE(TRIM(site), '') <> ''
 """)
+_KNOWN_SITES_SQL = text("""
+    SELECT DISTINCT TRIM(site) FROM lessons.projects WHERE COALESCE(TRIM(site), '') <> '' ORDER BY 1
+""")
 
 
-async def load_rows(session) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str], dict[str, set[str]]]:
+async def load_rows(session) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str], dict[str, set[str]], list[str]]:
     active = [dict(r) for r in (await session.execute(_ACTIVE_SQL)).mappings().all()]
     bad = [dict(r) for r in (await session.execute(_BAD_LINKS_SQL)).mappings().all()]
     chosen: dict[str, set[str]] = {}
     for site, station in (await session.execute(_SITE_SQL)).all():
         chosen.setdefault(site, set()).add(station)
-    return active, bad, await lpl._dismissed_ids(session), chosen
+    sites = [r[0] for r in (await session.execute(_KNOWN_SITES_SQL)).all()]
+    return active, bad, await lpl._dismissed_ids(session), chosen, sites
 
 
 def is_mobile(r: dict[str, Any]) -> bool:
@@ -77,9 +81,18 @@ def station_hint(name: str | None) -> str | None:
     return None
 
 
+def site_hint(name: str | None, known: list[str]) -> str | None:
+    """A site already used in the module that the project's name contains
+    (longest wins: "באר שבע צפון" over "באר שבע"). A hint only. Pure."""
+    text_ = f" {' '.join((name or '').split())} "
+    hits = [s for s in known if s and f" {s} " in text_]
+    return max(hits, key=len) if hits else None
+
+
 def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
            dismissed: set[str] = frozenset(),
-           site_choices: dict[str, set[str]] | None = None) -> dict[str, list[dict[str, Any]]]:
+           site_choices: dict[str, set[str]] | None = None,
+           known_sites: list[str] | None = None) -> dict[str, list[dict[str, Any]]]:
     """Every row that needs a person, by kind (KINDS). Pure.
 
     A station-type row's suggestion, strongest first: the one type already
@@ -109,6 +122,8 @@ def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
             out["type_mismatch"].append({**r, "expected": expected})
         elif expected is None and mobile and r.get("l_type") != MOBILITY:
             out["type_mismatch"].append({**r, "expected": MOBILITY})
+        if not r.get("site"):
+            out["no_site"].append({**r, "site_hint": site_hint(r.get("name"), known_sites or [])})
         if not r.get("station_set"):
             same_site = site_choices.get(r.get("site") or "", set())
             if len(same_site) == 1:
@@ -174,11 +189,33 @@ async def set_lessons_type(session, admin, lp_id: int, project_type: str) -> str
     return None
 
 
+SITE_MAX = 120
+
+
+async def set_sites(session, admin, items: list[dict[str, Any]]) -> tuple[int, str | None]:
+    """items = [{lp_id, site}] → saved, problem. The module owns the site."""
+    done = 0
+    for it in items:
+        site = " ".join(str(it.get("site") or "").split())
+        if not site or len(site) > SITE_MAX:
+            return done, "שם אתר ריק או ארוך מדי"
+        row = (await session.execute(text(
+            "UPDATE lessons.projects SET site = :s WHERE id = :p RETURNING name"),
+            {"s": site, "p": int(it["lp_id"])})).first()
+        if row is None:
+            return done, "פרויקט הלקחים לא קיים"
+        await lpl._log(session, admin, "site_set", it["lp_id"], row[0], f"אתר: {site} (מסך בדיקת נתונים)")
+        done += 1
+    return done, None
+
+
 async def apply(session, admin, body: dict[str, Any]) -> dict[str, Any]:
     """One action from the page. Returns {ok, error?, done?}. Commits on success."""
     action = body.get("action")
     if action == "station":
         done, err = await set_station(session, admin, list(body.get("items") or []))
+    elif action == "site":
+        done, err = await set_sites(session, admin, list(body.get("items") or []))
     elif action == "lessons_type":
         done, err = 1, await set_lessons_type(session, admin, int(body["lp_id"]), str(body.get("project_type")))
     elif action == "complete_type":

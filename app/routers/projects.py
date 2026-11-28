@@ -582,11 +582,13 @@ async def data_check_page(
     from app.services import data_check as dc
     from app.services import lessons_project_link as lpl
     from app.services import project_visual as pv
-    found = dc.issues(*await dc.load_rows(session))
+    loaded = await dc.load_rows(session)
+    found = dc.issues(*loaded)
     return templates.TemplateResponse("project_data_check.html", {
         "request": request, "current_user": current_user, "found": found, "counts": dc.summary(found),
         "stations": pv.STATION_LABELS, "types": dc.TYPE_CHOICES, "file_types": lpl.TYPE_LABELS,
         "sites": dc.station_sites(found["station"]),
+        "known_sites": loaded[4],
     })
 
 

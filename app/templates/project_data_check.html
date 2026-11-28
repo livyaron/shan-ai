@@ -49,7 +49,7 @@
     </div>
 
     {% set titles = {
-        "station": "סוג תחנה לא נבחר", "type_unknown": "סוג בקובץ לא מוכר", "type_mismatch": "סוג פרויקט סותר",
+        "station": "סוג תחנה לא נבחר", "no_site": "אין אתר", "type_unknown": "סוג בקובץ לא מוכר", "type_mismatch": "סוג פרויקט סותר",
         "missing_type": "חסר סוג — לא במודול", "to_create": "לא נוצר במודול", "bad_link": "קישור לפרויקט לא פעיל",
         "no_stage": "בלי שלב", "out_of_scope": "ניידות — מחוץ למודול", "closed_active": "פעיל בשלב הסתיים"} %}
     <div class="tiles">
@@ -97,6 +97,31 @@
                     {% for k, v in stations.items() %}<option value="{{ k }}" {% if r.hint == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
                 </select>{% if r.hint_why == "site" %} <span class="hint">הצעה: נבחר באותו אתר</span>{% elif r.hint_why == "mobile" %} <span class="hint">הצעה: פרויקט ניידות</span>{% elif r.hint_why == "name" %} <span class="hint">הצעה לפי השם</span>{% endif %}</td>
                 <td><button class="btn btn-outline-info btn-sm act" data-action="station">שמור</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table></div>
+    </details>
+
+    {# ---------- site ---------- #}
+    <datalist id="known-sites">{% for s in known_sites %}<option value="{{ s }}"></option>{% endfor %}</datalist>
+    <details class="card-x" id="no_site" {% if counts.no_site %}open{% endif %}>
+        <summary>אין אתר ({{ counts.no_site }})</summary>
+        <div class="where">כל הפרויקטים באותו אתר הם תחנה אחת — האתר מאחד אותם בשורת אתר אחת בסוג התחנה למעלה. "הצעה" = אתר שכבר קיים במודול ומופיע בשם הפרויקט; אפשר להקליד אתר חדש או לבחור מהרשימה. שום דבר לא נשמר בלי לחיצה. מומלץ להשלים אתרים לפני סוג התחנה.</div>
+        <div class="bar">
+            <label class="hint"><input type="checkbox" id="si-all"> סמן הכול</label>
+            <button class="btn btn-info btn-sm" id="si-save">💾 שמור מסומנים</button>
+            <span class="st" id="si-msg"></span>
+        </div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th></th><th>פרויקט</th><th>סוג</th><th>אתר</th><th></th></tr>
+            {% for r in found.no_site %}
+            <tr data-kind="no_site" data-lp="{{ r.lp_id }}">
+                <td><input type="checkbox" class="si-pick" {% if r.site_hint %}checked{% endif %}></td>
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a> <span class="hint n">{{ r.identifier }}</span></td>
+                <td>{{ type_label.get(r.l_type, r.l_type or '—') }}</td>
+                <td><input class="form-control form-control-sm si-val" list="known-sites" style="max-width:220px; display:inline-block"
+                           value="{{ r.site_hint or '' }}" placeholder="שם האתר">{% if r.site_hint %} <span class="hint">הצעה לפי השם</span>{% endif %}</td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="site">שמור</button> <span class="st"></span></td>
             </tr>
             {% endfor %}
         </table></div>
@@ -241,6 +266,7 @@
     }
     function bodyFor(tr, action) {
         if (action === "station") return { action: action, items: [{ lp_id: +tr.dataset.lp, station: tr.querySelector(".st-val").value }] };
+        if (action === "site") return { action: action, items: [{ lp_id: +tr.dataset.lp, site: tr.querySelector(".si-val").value.trim() }] };
         if (action === "lessons_type") return { action: action, lp_id: +tr.dataset.lp,
             project_type: tr.dataset.type || tr.querySelector(".ty-val").value };
         if (action === "complete_type") return { action: action, identifier: tr.dataset.id, project_type: tr.querySelector(".ty-val").value };
@@ -251,7 +277,7 @@
     document.querySelectorAll("button.act").forEach(function (b) {
         b.addEventListener("click", async function () {
             const tr = b.closest("tr"), st = tr.querySelector(".st"), body = bodyFor(tr, b.dataset.action);
-            if ((body.items && !body.items[0].station) || body.project_type === "") { status(st, false, "לא נבחר ערך"); return; }
+            if ((body.items && !(body.items[0].station || body.items[0].site)) || body.project_type === "") { status(st, false, "לא נבחר ערך"); return; }
             b.disabled = true; status(st, true, "שומר…");
             const res = await send(body);
             if (res.ok) { status(st, true, "✓ נשמר"); markDone(tr); }
@@ -279,6 +305,21 @@
                           status(st, true, "✓ נשמרו " + res.done); head.querySelector(".site-val").disabled = true; }
             else { b.disabled = false; status(st, false, (res.error || "נכשל") + " — שום שורה לא נשמרה"); }
         });
+    });
+    const siRows = function () { return Array.from(document.querySelectorAll('tr[data-kind="no_site"]:not(.done)')); };
+    const siAll = document.getElementById("si-all"), siSave = document.getElementById("si-save"), siMsg = document.getElementById("si-msg");
+    if (siAll) siAll.addEventListener("change", function () { siRows().forEach(function (tr) { tr.querySelector(".si-pick").checked = siAll.checked; }); });
+    if (siSave) siSave.addEventListener("click", async function () {
+        const picked = siRows().filter(function (tr) { return tr.querySelector(".si-pick").checked; });
+        const ready = picked.filter(function (tr) { return tr.querySelector(".si-val").value.trim(); });
+        if (!ready.length) { status(siMsg, false, picked.length ? "למסומנים לא הוזן אתר" : "לא סומנו שורות"); return; }
+        siSave.disabled = true; status(siMsg, true, "שומר " + ready.length + "…");
+        const res = await send({ action: "site", items: ready.map(function (tr) {
+            return { lp_id: +tr.dataset.lp, site: tr.querySelector(".si-val").value.trim() }; }) });
+        siSave.disabled = false;
+        if (res.ok) { ready.forEach(function (tr) { status(tr.querySelector(".st"), true, "✓ נשמר"); markDone(tr); });
+                      status(siMsg, true, "✓ נשמרו " + res.done + (picked.length > ready.length ? " · " + (picked.length - ready.length) + " בלי אתר לא נשמרו" : "") + " — רענן את הדף כדי לראות את שורות האתר בסוג התחנה"); }
+        else status(siMsg, false, (res.error || "נכשל") + " — שום שורה לא נשמרה");
     });
     const save = document.getElementById("st-save"), msg = document.getElementById("st-msg");
     if (save) save.addEventListener("click", async function () {

@@ -58,6 +58,21 @@ def test_storage_stage_expects_the_storage_type():
     assert [(r["identifier"], r["expected"]) for r in f["type_mismatch"]] == [("Z", "energy_storage")]
 
 
+def test_no_site_is_listed_with_a_hint_from_the_name():
+    rows = [_row("N1", lp_id=31, l_type="expansion", name="תחמש באר שבע צפון הרחבה"),
+            _row("N2", lp_id=32, l_type="expansion", name="תחמש עכו"), _row("N3", lp_id=33, site="חדרה")]
+    f = dc.issues(rows, [], set(), {}, ["באר שבע", "באר שבע צפון", "חדרה"])
+    assert [(r["identifier"], r["site_hint"]) for r in f["no_site"]] == [("N1", "באר שבע צפון"), ("N2", None)]
+    assert dc.site_hint("חדרהלה", ["חדרה"]) is None                      # whole words only
+
+
+def test_site_fix_writes_and_logs():
+    s = _Session()
+    res = asyncio.run(dc.apply(s, _Admin(), {"action": "site", "items": [{"lp_id": 4, "site": "  באר   שבע "}]}))
+    assert res == {"ok": True, "done": 1} and s.sql[0][1] == {"s": "באר שבע", "p": 4}
+    assert asyncio.run(dc.apply(_Session(), _Admin(), {"action": "site", "items": [{"lp_id": 4, "site": " "}]}))["ok"] is False
+
+
 def test_dismissed_project_is_out_of_scope():
     assert [r["identifier"] for r in dc.issues([_row("F", file_type="הקמה")], [], {"F"})["out_of_scope"]] == ["F"]
 
