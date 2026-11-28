@@ -137,6 +137,8 @@
         </div>
         <div class="multi" id="multi"></div>
         <div class="hint mt-2">שטח מלא = בפועל · שטח בהיר = המודל · קו מקווקו סגול = התרחיש · הקו האנכי = חודש הדוח. מעבר עם העכבר על גרף אחד מראה את אותו חודש בכולם.</div>
+        {% set unst = ((result.series.unstaged or {}).values()|first or [])|select|list %}
+        {% if unst %}<div class="hint mt-1">{{ unst|last }} פרויקטים בלי שלב בחודש הדוח לא נספרים באף מגזר — הם ברשימת בדיקת הנתונים.</div>{% endif %}
     </div>
 
     <div class="card-x">
@@ -257,6 +259,13 @@
     function h(tag, cls, text, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; }
     function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
     function fm(m) { return m.slice(5, 7) + "/" + m.slice(2, 4); }
+    // one label per year, at the middle of its months in view; a year with < 3 months in view gets none
+    function yearMarks(months) {
+        const runs = {};
+        months.forEach(function (m, i) { const y = m.slice(0, 4); (runs[y] = runs[y] || []).push(i); });
+        return Object.keys(runs).filter(function (y) { return runs[y].length >= 3; })
+            .map(function (y) { const r = runs[y]; return { year: y, pos: (r[0] + r[r.length - 1]) / 2 }; });
+    }
     function r1(v) { return Math.round(v * 10) / 10; }
     function label(k) { return view === "resource" ? (RES[k] || ("משאב " + k)) : k; }
     function colorOf(k) { return view === "sector" ? css(SECTOR_COLOR[k] || "--s1") : css("--s1"); }
@@ -333,7 +342,7 @@
                 el("line", { x1: pad.l, x2: W - pad.r, y1: g.y(max / 1.15 * f), y2: g.y(max / 1.15 * f), stroke: css("--grid") }, svg);
                 const t = el("text", { x: pad.l - 4, y: g.y(max / 1.15 * f) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = r1(max / 1.15 * f);
             });
-            MONTHS.forEach(function (m, i) { if (m.slice(5, 7) === "01" && Math.abs(i - reportIdx) > 2) { const t = el("text", { x: g.x(i), y: H - 4, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = m.slice(0, 4); } });
+            yearMarks(MONTHS).forEach(function (k) { const t = el("text", { x: g.x(k.pos), y: H - 4, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year; });
             const layer = el("g", {}, svg), cp = reveal(svg, g, uid); if (cp) layer.setAttribute("clip-path", cp);
             el("path", { d: areaOf(base, g, 0, reportIdx), fill: "url(#a" + uid + ")" }, layer);
             el("path", { d: areaOf(base, g, reportIdx, MONTHS.length - 1), fill: "url(#m" + uid + ")" }, layer);
@@ -407,6 +416,11 @@
         [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.15 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = v; });
         document.getElementById("t-sum").textContent = "סה״כ " + a.reduce(function (s, v) { return s + v; }, 0) + " חשמולים ב-" + idx.length + " חודשים" + (b ? " · בתרחיש " + b.reduce(function (s, v) { return s + v; }, 0) : "");
         const tip = document.getElementById("tip");
+        // a year's label sits under the middle of its months, clear of the report label at the first bar
+        yearMarks(idx.map(function (mi) { return MONTHS[mi]; })).forEach(function (k) {
+            if (k.pos < 3) return;
+            const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year;
+        });
         idx.forEach(function (mi, n) {
             const x0 = W - pad.r - (n + 1) * bw;
             const draw = function (v, off, w, fill) {
@@ -417,7 +431,7 @@
             };
             if (b) { draw(a[n], bw * .55, Math.max(1, bw * .4 - 1), css("--axis")); draw(b[n], bw * .12, Math.max(1, bw * .4 - 1), css("--s7")); }
             else draw(a[n], bw * .15, Math.max(1, bw * .7), css("--s3"));
-            if ((MONTHS[mi].slice(5, 7) === "01" && n > 2) || n === 0) { const t = el("text", { x: x0 + bw / 2, y: H - 8, fill: n ? css("--text-3") : css("--cyan"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = n ? MONTHS[mi].slice(0, 4) : "דוח " + fm(MONTHS[mi]); }
+            if (n === 0) { const t = el("text", { x: x0 + bw / 2, y: H - 8, fill: css("--cyan"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = "דוח " + fm(MONTHS[mi]); }
             const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
             hit.addEventListener("mousemove", function (ev) {
                 clear(tip); h("b", "", fm(MONTHS[mi]) + " · " + a[n] + " חשמולים" + (b ? " (בתרחיש " + b[n] + ")" : ""), tip);

@@ -63,6 +63,7 @@ HORIZON_MONTHS = 36
 FIRST_MONTH = date(2026, 1, 1)
 MID = 15
 KINDS = ("delay", "freeze", "cancel")
+UNSTAGED = "ללא שלב"
 REASONS = {"no_type": "אין סוג פרויקט", "no_target": "אין יעד חשמול בתאריך", "stage_unknown": "שלב לא מוכר / ריק",
            "missing_duration": "חסר משך בהנחות היסוד"}
 
@@ -247,9 +248,13 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
     station, stage)]); a month with no report before it is None — never 0.
     After the report month: the MODEL."""
     by = {"stage": defaultdict(lambda: [0] * len(months)), "sector": defaultdict(lambda: [0] * len(months)),
-          "resource": defaultdict(lambda: [0.0] * len(months))}
+          "resource": defaultdict(lambda: [0.0] * len(months)), "unstaged": defaultdict(lambda: [0] * len(months))}
 
     def add(i: int, ptype: str | None, station: str, stage: str) -> None:
+        # an empty / unseen stage is a data-quality item: counted apart, never drawn as a sector's load
+        if ss.sectors_for(stage) == (ss.UNKNOWN,):
+            by["unstaged"][UNSTAGED][i] += 1
+            return
         by["stage"][stage][i] += 1
         for sec in ss.sectors_for(stage):
             by["sector"][ss.SECTORS[sec]][i] += 1
