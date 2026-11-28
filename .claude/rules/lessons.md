@@ -31,7 +31,7 @@ Condensed 2026-11-16. Full text with history: `docs/rules-history/lessons.md` �
   - fills a manager only on a project held by `pm_unassigned`; a different real manager waits as `manager_differs` for the admin;
   - projects gone from the file → `shan_active=false`, never deleted;
   - creates new file projects only when the engine answered (`_levels` None = engine down → no risk written, nothing created), and not when `possible_duplicates` says it may be an undecided lessons project.
-- `EXCLUDED_TYPES` (ניידות): never created or offered; `remove_excluded` deletes existing ones only if they hold no lessons and no distributions.
+- `EXCLUDED_FILE_TYPES` (קדם ניידות — user 2026-11-28, replaces LP-D16): never created or offered. ניידות / ניידת → `mobility`, created and synced like any project. `remove_excluded` deletes nothing while `REMOVE_EXCLUDED` is False (only reports). Types: `TYPE_LABELS` adds `mobility` and `energy_storage` (אגירת אנרגיה) — the UI's `ProjectType` and its option lists in step.
 - `dismiss` ("מחק"): removes one file project from the module via `master_overrides.excluded`, only if nothing is linked; reversible; the master file is never touched.
 - No unfounded defaults: missing stage/type holds the project (`missing_fields`) until an admin completes it (`complete` → `master_overrides`); a value the file gives always wins.
 - `link_issues` is the ONLY definition of "ממתין לטיפול" (undecided / manager_differs / manager_unresolved / manager_placeholder / sync_error). Admin suggestions are hints only; "create the missing" is refused while any lessons project is undecided; never create on an unknown stage. Lovable re-import refuses to write while a module-only project exists (`local_only_projects`).

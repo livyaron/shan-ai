@@ -33,7 +33,8 @@ def test_unknown_stage_is_none_never_a_guess(stage):
 
 @pytest.mark.parametrize("value,expected", [
     ("הקמה", "new_build"), ("הרחבה", "expansion"), ("שוש", "maintenance"),
-    ('שו"ש', "maintenance"), ("שו״ש", "maintenance"), ("ניידות", "mobility"),
+    ('שו"ש', "maintenance"), ("שו״ש", "maintenance"), ("ניידות", "mobility"), ("ניידת", "mobility"),
+    ("אגירת אנרגיה", "energy_storage"), ("קדם ניידות", None),
     (" הקמה ", "new_build"), ("אחר", None), (None, None),
 ])
 def test_project_type_map(value, expected):
@@ -498,17 +499,21 @@ def test_manager_rows_problems_first_and_reserved_name_skipped():
     assert by["דנה לוי"]["problem"] == "not_pm" and by["דנה לוי"]["user_id"] == 8
 
 
-# ------------------------------------------------------------------ ניידות out, nothing held back for nothing (2026-10-19)
+# ------------------------------------------------------------------ קדם ניידות out, ניידות in (2026-11-28)
 
-def test_mobility_is_never_a_lessons_project():
-    assert lpl.excluded({"project_type": "ניידות"})
-    assert not lpl.excluded({"project_type": "הקמה"}) and not lpl.excluded({"project_type": None})
-    plan = lpl.creation_plan([MASTER, {**MASTER, "identifier": "P-M", "project_type": "ניידות"}],
+def test_only_pre_mobility_is_kept_out_of_the_module():
+    assert lpl.excluded({"project_type": "קדם ניידות"}) and lpl.excluded({"project_type": "קדם-ניידות".replace("-", " ")})
+    assert not lpl.excluded({"project_type": "ניידות"}) and not lpl.excluded({"project_type": "הקמה"})
+    assert not lpl.excluded({"project_type": None})
+    plan = lpl.creation_plan([MASTER, {**MASTER, "identifier": "P-M", "project_type": "ניידות"},
+                              {**MASTER, "identifier": "P-Q", "project_type": "קדם ניידות"}],
                              set(), {}, ALIASES, PROFILES)
-    assert [c["identifier"] for c in plan["create"]] == ["P-1"]
+    assert sorted(c["identifier"] for c in plan["create"]) == ["P-1", "P-M"]
     assert not plan["held"] and not plan["waiting_duplicate"]
-    assert "mobility" not in lpl.TYPE_LABELS          # an admin cannot complete a type into it
-    assert lpl.search_reason({"is_active": True, "project_type": "ניידות", "linked_to": None}) == "excluded"
+    assert {"mobility", "energy_storage"} <= set(lpl.TYPE_LABELS)      # an admin can complete into them
+    assert lpl.search_reason({"is_active": True, "project_type": "קדם ניידות", "linked_to": None}) == "excluded"
+    assert lpl.search_reason({"is_active": True, "project_type": "ניידות", "linked_to": None}) == "free"
+    assert lpl.REMOVE_EXCLUDED is False        # nothing already in the module is deleted any more
 
 
 def test_one_undecided_lessons_project_no_longer_holds_back_everything():
@@ -531,7 +536,7 @@ def test_no_undecided_project_holds_nothing():
 # ------------------------------------------------------------------ "מחק" in the completion list (2026-10-19)
 
 def test_a_dismissed_file_project_is_not_a_lessons_project():
-    rows = [MASTER, {**MASTER, "identifier": "P-2"}, {**MASTER, "identifier": "P-M", "project_type": "ניידות"}]
+    rows = [MASTER, {**MASTER, "identifier": "P-2"}, {**MASTER, "identifier": "P-M", "project_type": "קדם ניידות"}]
     assert [m["identifier"] for m in lpl.drop_excluded(rows, {"P-2"})] == ["P-1"]
     assert lpl.search_reason({"is_active": True, "dismissed": True, "linked_to": None}) == "excluded"
 

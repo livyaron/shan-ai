@@ -31,7 +31,7 @@ def ids(kind):
 
 
 def test_classification():
-    assert ids("station") == ["A", "C"] and [r["hint"] for r in F["station"]] == ["closed", "mobile_substation"]
+    assert ids("station") == ["C", "A"] and [r["hint"] for r in F["station"]] == ["mobile_substation", "closed"]
     assert ids("out_of_scope") == ["D"]
     assert ids("missing_type") == ["E"] and ids("to_create") == ["F"]
     assert ids("no_stage") == ["G"] and ids("closed_active") == ["H"]
@@ -39,6 +39,18 @@ def test_classification():
     assert [(r["identifier"], r["expected"]) for r in F["type_mismatch"]] == [("C", "mobility"), ("G", "expansion")]
     assert ids("bad_link") == ["X-1"]
     assert set(dc.summary(F)) == set(dc.KINDS)
+
+
+def test_one_site_is_one_station():
+    rows = [_row("S1", lp_id=11, l_type="expansion", station_set=False, site="חדרה"),
+            _row("S2", lp_id=12, l_type="expansion", station_set=False, site="חדרה", name="תחנה פתוחה S2"),
+            _row("S3", lp_id=13, l_type="expansion", station_set=False, site=None)]
+    f = dc.issues(rows, [], set(), {"חדרה": {"closed"}})
+    assert [(r["identifier"], r["hint"], r["hint_why"]) for r in f["station"]] == [
+        ("S1", "closed", "site"), ("S2", "closed", "site"), ("S3", None, None)]     # the site beats the name
+    assert dc.station_sites(f["station"]) == {"חדרה": 2}
+    two = dc.issues(rows[:1], [], set(), {"חדרה": {"closed", "open"}})["station"][0]
+    assert two["hint_why"] is None                                                   # a split site suggests nothing
 
 
 def test_dismissed_project_is_out_of_scope():

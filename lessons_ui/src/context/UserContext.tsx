@@ -89,7 +89,7 @@ export const PROJECT_STAGES = [
 
 export type LessonStatus = "draft" | "new" | "approved" | "rejected" | "distributed" | "closed";
 
-export type ProjectType = "new_build" | "expansion" | "maintenance" | "mobility";
+export type ProjectType = "new_build" | "expansion" | "maintenance" | "mobility" | "energy_storage";
 export type StationType = "closed" | "open" | "switching" | "combined" | "mobile_substation";
 
 export const projectTypeLabels: Record<ProjectType, string> = {
@@ -97,6 +97,7 @@ export const projectTypeLabels: Record<ProjectType, string> = {
   expansion: "הרחבה",
   maintenance: "שו\"ש",
   mobility: "ניידות",
+  energy_storage: "אגירת אנרגיה",
 };
 
 export const stationTypeLabels: Record<StationType, string> = {

@@ -586,6 +586,7 @@ async def data_check_page(
     return templates.TemplateResponse("project_data_check.html", {
         "request": request, "current_user": current_user, "found": found, "counts": dc.summary(found),
         "stations": pv.STATION_LABELS, "types": dc.TYPE_CHOICES, "file_types": lpl.TYPE_LABELS,
+        "sites": dc.station_sites(found["station"]),
     })
 
 
