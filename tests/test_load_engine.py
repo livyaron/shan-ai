@@ -190,3 +190,38 @@ def test_fc_by_month_counts_the_files_dates():
     i = r["months"].index("2027-01-01")
     assert r["by_type"]["expansion"][i] == 1 and r["by_type"]["new_build"][i] == 1
     assert r["names"][str(i)] == ["A", "B"] and (r["past"], r["none"], r["beyond"]) == (1, 1, 1)
+
+
+def test_fc_constrained_only_when_it_does_not_fit_and_keeps_stage_details(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    tight = _p("T", stage="עבודה אזרחית", fc=date(2027, 1, 31))             # needs 240 d, has 67
+    roomy = _p("R", stage="עבודה אזרחית", fc=date(2028, 12, 31))
+    r = le.run(_base([tight, roomy]))
+    assert [c["identifier"] for c in r["compressed"]] == ["T"]
+    c = r["compressed"][0]
+    assert c["ratio"] < 0.3 and c["target"] == "2027-01-31"
+    assert c["stages"][0]["start"] == AS_OF.isoformat() and c["stages"][-1]["end"] == "2027-01-31"
+    assert all(x["days"] >= 1 and x["start"] < x["end"] for x in c["stages"])
+    assert [x["orig_days"] for x in c["stages"]] == [120, 90, 30]
+    w = dict((s, (a, b)) for s, a, b in r["windows"]["R"])                 # roomy: standard, untouched
+    assert "fc_constrained" not in le.place(roomy, AS_OF, lambda t, s, st: DUR.get(st), "scaled")["flags"]
+    assert w["בדיקות"][1] == "2028-12-31"
+
+
+def test_no_fc_uses_the_development_plan_and_past_fc_is_not_compressed(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    p = {**_p("D", fc=None), "dev": date(2028, 6, 30)}
+    pl = le.place(p, AS_OF, lambda t, s, st: DUR.get(st), "scaled")
+    assert pl["anchor"] == "dev" and "dev_anchor" in pl["flags"] and pl["reason"] is None
+    past = le.place(_p("P", fc=date(2026, 6, 1)), AS_OF, lambda t, s, st: DUR.get(st), "scaled")
+    assert "past_due" in past["flags"] and not past.get("compressed")
+    assert all(a <= b for _, a, b in past["windows"])
+
+
+def test_resource_fc_view_multiplies_by_compression(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    base = _base([_p("T", stage="עבודה אזרחית", fc=date(2027, 1, 31))])
+    r = le.run(base)
+    i = base["months"].index(date(2026, 12, 1))
+    plain, fc = r["series"]["resource"]["7"][i], r["series"]["resource_fc"]["7"][i]
+    assert plain == 0.5 and fc > 1.5                                       # civil works at ~0.25 of its length

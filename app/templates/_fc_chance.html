@@ -116,6 +116,17 @@
     {% elif r.level == 'past' %}
     <div class="ffx-lead" style="margin:.7rem 0 0">התאריך המסתמן כבר עבר והפרויקט עדיין לא מחושמל — נדרש עדכון FC בקובץ.</div>
     {% endif %}
+    {% if r.anchor == 'dev' %}<div class="ffx-lead" style="margin:.5rem 0 0">אין תאריך מסתמן בקובץ — העוגן הוא תאריך תוכנית הפיתוח ({{ r.fc|il_date }}).</div>{% endif %}
+    {% if r.compressed %}
+    <div class="ffx-lead" style="margin:.7rem 0 .2rem">⚠️ <b>שיבוץ FC-constrained — לא תחזית הנדסית.</b> יחס הדחיסה: {{ r.compressed.ratio }}. כך השלבים מוצגים בגרף העומסים:</div>
+    <table>
+        <tr><th>שלב</th><th>משך מקורי (ח׳)</th><th>אחרי דחיסה (ח׳)</th><th>התחלה</th><th>סיום</th></tr>
+        {% for x in r.compressed.stages %}
+        <tr><td>{{ x.stage }}</td><td class="n">{{ (x.orig_days / 30.44)|round(1) }}</td><td class="n">{{ (x.days / 30.44)|round(1) }}</td>
+            <td class="n">{{ x.start|il_date }}</td><td class="n">{{ x.end|il_date }}</td></tr>
+        {% endfor %}
+    </table>
+    {% endif %}
     {% if r.defaulted %}<div class="ffx-note">נשען על ברירת מחדל בשלב אחד לפחות — הנחות היסוד עדיין לא אושרו לכל השלבים.</div>{% endif %}
     <div class="ffx-note">סיכוי = התפלגות לוג־נורמלית סביב ההנחות (פיזור {{ ff.sigma }}): יחס 1 = 50%, 0.8 = 33%, 0.5 = 8%.</div>
 </section>

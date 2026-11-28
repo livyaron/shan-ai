@@ -160,7 +160,11 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
     post = rem[len(pre):]
     left_now = max(d[stage] - int(p.get("elapsed") or 0), 0)
     forward = as_of + timedelta(days=left_now + sum(d[s] for s in pre[1:])) if pre else None
-    fc, flags = p.get("fc"), []
+    fc, flags, anchor = p.get("fc"), [], "fc"
+    if fc is None and p.get("dev"):
+        # no FC: the development plan's date is the anchor (user decision 2026-11-28)
+        fc, anchor = p["dev"], "dev"
+        flags.append("dev_anchor")
     if fc is None and pre:
         return {"windows": [], "flags": [], "reason": "no_target"}
     target = fc
@@ -171,8 +175,11 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
         target = forward
     elif pre and forward > fc + timedelta(days=TOLERANCE_DAYS):
         flags.append("late_vs_target")
-    if pre and method == "scaled" and "past_due" not in flags:
-        return _scaled(p, as_of, d, pre, post, left_now, target, forward, flags)
+    if pre and method == "scaled" and "past_due" not in flags and forward > target:
+        # compress only what does not fit; a project that fits keeps the standard placement
+        out = _scaled(p, as_of, d, pre, post, left_now, target, forward, flags, fc)
+        out["anchor"] = anchor
+        return out
     windows: list[tuple[str, date, date]] = []
     end = target
     for s in reversed(pre):
@@ -196,24 +203,35 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
         length = left_now if (not pre and i == 0) else d[s]
         windows.append((s, start, start + timedelta(days=max(length, 1))))
         start = start + timedelta(days=max(length, 1))
-    return {"windows": windows, "flags": flags, "reason": None, "forward": forward,
+    return {"windows": windows, "flags": flags, "reason": None, "forward": forward, "anchor": anchor,
             "late_days": (forward - fc).days if forward and fc and "late_vs_target" in flags else None}
 
 
-def _scaled(p, as_of, d, pre, post, left_now, target, forward, flags) -> dict[str, Any]:
-    """The stages left, one ratio each, from today to the target. Pure."""
-    needed = max(left_now + sum(d[s] for s in pre[1:]), 1)
-    ratio = max((target - as_of).days, 1) / needed
-    windows, start = [], as_of
-    for i, s in enumerate(pre):
-        length = max(round((left_now if i == 0 else d[s]) * ratio), 1)
-        windows.append((s, start, start + timedelta(days=length)))
-        start += timedelta(days=length)
+def _scaled(p, as_of, d, pre, post, left_now, target, forward, flags, fc) -> dict[str, Any]:
+    """FC-constrained: the stages left, in order, from today, each × one ratio
+    (= days to the target / days they need), the last one ending on the target.
+    Every stage keeps ≥ 1 day; nothing starts before today. The original and
+    compressed length of each stage is kept for display. Pure."""
+    orig = [(s, left_now if i == 0 else d[s]) for i, s in enumerate(pre)]
+    needed = max(sum(x for _, x in orig), 1)
+    available = max((target - as_of).days, len(pre))
+    ratio = available / needed
+    windows, stages, start = [], [], as_of
+    for i, (s, o) in enumerate(orig):
+        end = target if i == len(orig) - 1 else start + timedelta(days=max(round(o * ratio), 1))
+        end = max(end, start + timedelta(days=1))
+        windows.append((s, start, end))
+        stages.append({"stage": s, "orig_days": o, "days": (end - start).days,
+                       "start": start.isoformat(), "end": end.isoformat()})
+        start = end
     for s in post:
         windows.append((s, start, start + timedelta(days=max(d[s], 1))))
         start += timedelta(days=max(d[s], 1))
+    flags = flags + ["fc_constrained"]
     return {"windows": windows, "flags": flags, "reason": None, "forward": forward, "ratio": round(ratio, 2),
-            "late_days": (forward - p["fc"]).days if "late_vs_target" in flags else None}
+            "compressed": {"ratio": round(ratio, 2), "needed_days": needed, "available_days": available,
+                           "stages": stages},
+            "late_days": (forward - fc).days if "late_vs_target" in flags else None}
 
 
 def apply_changes(projects: list[dict[str, Any]], changes: list[dict[str, Any]], as_of: date
@@ -278,9 +296,12 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
     station, stage)]); a month with no report before it is None — never 0.
     After the report month: the MODEL."""
     by = {"stage": defaultdict(lambda: [0] * len(months)), "sector": defaultdict(lambda: [0] * len(months)),
-          "resource": defaultdict(lambda: [0.0] * len(months)), "unstaged": defaultdict(lambda: [0] * len(months))}
+          "resource": defaultdict(lambda: [0.0] * len(months)), "unstaged": defaultdict(lambda: [0] * len(months)),
+          # the same demand with FC-constrained intensity: a stage compressed to a
+          # share of its length needs the same work in less time → × orig / compressed
+          "resource_fc": defaultdict(lambda: [0.0] * len(months))}
 
-    def add(i: int, ptype: str | None, station: str, stage: str) -> None:
+    def add(i: int, ptype: str | None, station: str, stage: str, factor: float = 1.0) -> None:
         # an empty / unseen stage is a data-quality item: counted apart, never drawn as a sector's load
         if ss.sectors_for(stage) == (ss.UNKNOWN,):
             by["unstaged"][UNSTAGED][i] += 1
@@ -290,6 +311,7 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
             by["sector"][ss.SECTORS[sec]][i] += 1
         for rid, q in _need(req, ptype, station, stage).items():
             by["resource"][str(rid)][i] = round(by["resource"][str(rid)][i] + q, 2)
+            by["resource_fc"][str(rid)][i] = round(by["resource_fc"][str(rid)][i] + q * factor, 2)
 
     report_month = _month_start(as_of)
     by_ident = {p["identifier"]: p for p in projects}
@@ -306,7 +328,7 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
             p = by_ident[ident]
             for s, a, b in pl["windows"]:
                 if a <= mid < b:
-                    add(i, p.get("ptype"), p.get("station") or la.ALL, s)
+                    add(i, p.get("ptype"), p.get("station") or la.ALL, s, intensity(pl, s))
                     break
     out = {k: {kk: list(vv) for kk, vv in v.items()} for k, v in by.items()}
     for view in out.values():
@@ -314,6 +336,14 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
             for i in missing:
                 vals[i] = None
     return out
+
+
+def intensity(pl: dict[str, Any], stage: str) -> float:
+    """× on a stage's resources when FC compressed it: original / compressed length. Pure."""
+    for x in (pl.get("compressed") or {}).get("stages", []):
+        if x["stage"] == stage and x["days"] > 0:
+            return round(max(x["orig_days"], 1) / x["days"], 2)
+    return 1.0
 
 
 def actual_by_month(snaps: pd.DataFrame, classes: dict, months: list[date], as_of: date
@@ -369,9 +399,17 @@ def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> di
         la.effective(p.get("ptype"), p.get("station") or la.ALL, st, base["manual"], base["computed"])["source"] == "default"
         for st, _, _ in placed[p["identifier"]]["windows"]))
     late = sorted((f for f in flagged if "late_vs_target" in f["flags"]), key=lambda f: -(f["late_days"] or 0))
+    by_id = {p["identifier"]: p for p in projects}
+    compressed = sorted(({"identifier": k, "name": by_id[k]["name"], "stage": by_id[k]["stage"],
+                          "target": next((w[2] for w in v["windows"] if _energizes(w[0])), None),
+                          "anchor": v.get("anchor", "fc"), **v["compressed"]}
+                         for k, v in placed.items() if v.get("compressed")), key=lambda c: c["ratio"])
+    for c in compressed:
+        c["target"] = c["target"].isoformat() if c["target"] else None
     names = {p["identifier"]: p["name"] for p in projects}
     return {"series": s, "placed": len(placed), "unplaced": unplaced, "flagged": flagged, "late": late,
             "past_due_n": sum(1 for f in flagged if "past_due" in f["flags"]),
+            "compressed": compressed, "dev_anchor": sum(1 for v in placed.values() if v.get("anchor") == "dev"),
             "targets": energizations(placed, base["months"], as_of, names), "defaulted": defaulted,
             "windows": {k: [(st, a.isoformat(), b.isoformat()) for st, a, b in v["windows"]] for k, v in placed.items()}}
 
