@@ -652,6 +652,9 @@ async def startup():
             from app.services import lessons_process_metrics
             async with async_session_maker() as session:
                 await lessons_process_metrics.snapshot(session)
+            from app.services import lessons_project_link    # stage הסכם- אגירת אנרגיה → type, no upload needed
+            async with async_session_maker() as session:
+                print(f"STORAGE_TYPES aligned: {await lessons_project_link.align_storage_types(session)}", flush=True)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)

@@ -53,6 +53,11 @@ def test_one_site_is_one_station():
     assert two["hint_why"] is None                                                   # a split site suggests nothing
 
 
+def test_storage_stage_expects_the_storage_type():
+    f = dc.issues([_row("Z", lp_id=21, l_type="new_build", file_type="הקמה", stage="הסכם- אגירת אנרגיה")], [])
+    assert [(r["identifier"], r["expected"]) for r in f["type_mismatch"]] == [("Z", "energy_storage")]
+
+
 def test_dismissed_project_is_out_of_scope():
     assert [r["identifier"] for r in dc.issues([_row("F", file_type="הקמה")], [], {"F"})["out_of_scope"]] == ["F"]
 

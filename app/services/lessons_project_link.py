@@ -103,6 +103,18 @@ def project_type_for(value: object) -> str | None:
     return TYPE_MAP.get(key)
 
 
+ENERGY_STORAGE_TYPE = "energy_storage"
+
+
+def master_type(master: dict[str, Any]) -> str | None:
+    """The lessons project_type of one master-file project. A project in the
+    stage הסכם- אגירת אנרגיה is an energy-storage project whatever its "סוג"
+    column says (user 2026-11-28); otherwise the column decides. Pure."""
+    if ss.normalize_stage(master.get("stage")) == ss.ENERGY_STORAGE:
+        return ENERGY_STORAGE_TYPE
+    return project_type_for(master.get("project_type"))
+
+
 def risk_for(level: str | None) -> str:
     return RISK_BY_LEVEL.get(level or "", DEFAULT_RISK)
 
@@ -296,7 +308,7 @@ def missing_fields(master: dict[str, Any], override: dict[str, Any] | None = Non
     out = []
     if stage_indexes_for(master.get("stage")) is None and not o.get("stage_indexes"):
         out.append("stage")
-    if project_type_for(master.get("project_type")) is None and not o.get("project_type"):
+    if master_type(master) is None and not o.get("project_type"):
         out.append("project_type")
     return out
 
@@ -312,7 +324,7 @@ def fields_for(master: dict[str, Any], level: str | None, manager_pid: str | Non
     return {
         "name": (master.get("name") or master["identifier"]).strip(),
         "stage_indexes": stage_indexes_for(master.get("stage")) or list(o["stage_indexes"]),
-        "project_type": project_type_for(master.get("project_type")) or o["project_type"],
+        "project_type": master_type(master) or o["project_type"],
         "risk": risk_for(level),
         "manager_id": manager_pid or PLACEHOLDER_PM_ID,
         "shan_active": True,
@@ -1060,7 +1072,7 @@ def sync_plan(linked: list[dict[str, Any]], masters: dict[str, dict[str, Any]], 
         f: dict[str, Any] = {"name": (m.get("name") or m["identifier"]).strip()}
         if (stages := stage_indexes_for(m.get("stage"))) is not None:
             f["stage_indexes"] = stages
-        if (ptype := project_type_for(m.get("project_type"))) is not None:
+        if (ptype := master_type(m)) is not None:
             f["project_type"] = ptype
         if levels is not None:
             f["risk"] = risk_for(levels.get(m["identifier"]))
@@ -1137,6 +1149,25 @@ async def remove_excluded(session, actor=None) -> dict[str, list[dict[str, Any]]
                        f"הוסר ממערכת הלקחים — פרויקט קדם ניידות ({r['identifier'] or 'לא מקושר'}), ללא לקחים")
         removed.append(item)
     return {"removed": removed, "kept": kept}
+
+
+async def align_storage_types(session) -> int:
+    """Linked lessons projects whose file stage makes them energy-storage
+    (`master_type`) but whose type says otherwise → energy_storage, one log
+    line each. The same change the next live sync makes; run at startup so it
+    does not wait for an upload (user 2026-11-28). Idempotent; commits."""
+    rows = (await session.execute(text(
+        "SELECT lp.id, lp.name, p.project_identifier AS identifier, p.stage FROM lessons.projects lp "
+        "JOIN public.projects p ON p.project_identifier = lp.shan_project_identifier AND p.is_active "
+        "WHERE lp.project_type IS DISTINCT FROM :t"), {"t": ENERGY_STORAGE_TYPE})).mappings().all()
+    todo = [r for r in rows if master_type({"stage": r["stage"]}) == ENERGY_STORAGE_TYPE]
+    for r in todo:
+        await session.execute(text("UPDATE lessons.projects SET project_type = :t WHERE id = :p"),
+                              {"t": ENERGY_STORAGE_TYPE, "p": r["id"]})
+        await _log(session, None, "project_type_set", r["id"], r["name"],
+                   f"סוג פרויקט: {TYPE_LABELS[ENERGY_STORAGE_TYPE]} — שלב הסכם- אגירת אנרגיה ({r['identifier']})")
+    await session.commit()
+    return len(todo)
 
 
 async def sync_from_file(session, actor=None) -> dict[str, Any]:

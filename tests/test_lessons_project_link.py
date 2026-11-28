@@ -545,3 +545,43 @@ def test_only_a_file_project_with_no_lessons_project_can_be_dismissed():
     assert lpl.dismiss_problem(MASTER, None) is None
     assert lpl.dismiss_problem(None, None) is not None
     assert "כבר קיים" in lpl.dismiss_problem(MASTER, "תחנה א")
+
+
+def test_the_energy_storage_stage_makes_an_energy_storage_project():
+    # user 2026-11-28: the stage הסכם- אגירת אנרגיה decides the type, whatever "סוג" says
+    m = {**MASTER, "stage": "הסכם-  אגירת אנרגיה", "project_type": "הקמה"}
+    assert lpl.master_type(m) == "energy_storage"
+    assert lpl.fields_for(m, None, None)["project_type"] == "energy_storage"
+    assert lpl.master_type({**MASTER, "project_type": "הרחבה"}) == "expansion"
+    assert lpl.missing_fields({**MASTER, "stage": "הסכם- אגירת אנרגיה", "project_type": None}) == []
+
+
+def test_align_storage_types_updates_only_the_storage_stage():
+    import asyncio
+
+    class _R:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.rows
+
+    class _S:
+        def __init__(self):
+            self.sql, self.committed = [], False
+
+        async def execute(self, stmt, params=None):
+            self.sql.append((str(stmt), params))
+            return _R([{"id": 1, "name": "א", "identifier": "P-1", "stage": "הסכם- אגירת אנרגיה"},
+                       {"id": 2, "name": "ב", "identifier": "P-2", "stage": "תכנון"}])
+
+        async def commit(self):
+            self.committed = True
+
+    s = _S()
+    assert asyncio.run(lpl.align_storage_types(s)) == 1 and s.committed
+    updates = [p for q, p in s.sql if q.startswith("UPDATE lessons.projects")]
+    assert updates == [{"t": "energy_storage", "p": 1}]
