@@ -8,8 +8,9 @@ and EFFECTIVE (the one the load engine will use, with where it came from).
 
 Effective, first that exists (user decision 2026-11-28: computed + manual):
     manual for type×station → manual for type → computed type×station (n ≥ MIN_N)
-    → computed type (n ≥ MIN_N) → computed for the stage over all types (n ≥ MIN_N)
-    → missing (never a guess).
+    → computed type (n ≥ MIN_N) → computed for the stage over all types (n ≥ MIN_N),
+    each only when `trusted` (not biased short by still-open runs)
+    → DEFAULT_MONTHS → missing.
 
 Computed durations are a LOWER bound in spirit: ~8 months of history see the
 short stages end far more often than the long ones (planning). Open runs are
@@ -138,6 +139,18 @@ def computed(frames: ps.Frames, classes: dict[Any, tuple[str | None, str]]) -> d
     return out
 
 
+def trusted(c: dict[str, Any] | None) -> bool:
+    """A computed median is used only when it is not biased short: enough
+    completed runs, no more runs still open than completed, and no open run
+    already longer than the median. The history starts 03/2026, so long stages
+    are mostly still open — their few completed runs are the short ones. Pure."""
+    if not c or c["n"] < MIN_N or c["median_days"] is None:
+        return False
+    if c.get("open", 0) > c["n"]:
+        return False
+    return not (c.get("open_max_days") or 0) > c["median_days"]
+
+
 def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) -> dict[str, Any]:
     """The duration the load engine uses, and where it came from. Pure."""
     own = station != ALL
@@ -149,7 +162,7 @@ def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) ->
     for source, key in ((("computed", (ptype, station, stage)),) if own else ()) + (
             ("computed_type" if own else "computed", (ptype, ALL, stage)), ("computed_all", (ALL, ALL, stage))):
         c = comp.get(key)
-        if c and c["n"] >= MIN_N and c["median_days"] is not None:
+        if trusted(c):
             return {"days": c["median_days"], "source": source, "n": c["n"]}
     if stage in DEFAULT_MONTHS:
         return {"days": round(DEFAULT_MONTHS[stage] * MONTH_DAYS), "source": "default", "n": None}

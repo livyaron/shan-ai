@@ -161,3 +161,12 @@ def test_far_target_keeps_the_project_in_its_current_stage_from_today():
     pl = le.place(_p(fc=date(2030, 12, 31)), AS_OF, dur)
     assert pl["windows"][0][0] == "עבודה אזרחית" and pl["windows"][0][1] == AS_OF
     assert pl["windows"][0][2] == date(2030, 12, 31) - timedelta(days=30 + 90)   # then the chain as before
+
+
+def test_unstaged_projects_are_counted_apart_not_as_a_sector(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    base = _base([_p()])
+    base["actual"][date(2026, 10, 1)].append(("expansion", "", ""))
+    r = le.run(base)
+    assert r["series"]["unstaged"][le.UNSTAGED][0] == 1
+    assert "ללא סטטוס" not in r["series"]["sector"] and "" not in r["series"]["stage"]

@@ -152,7 +152,7 @@
            (static/js/substation_bg.js). Semantic colours: ok / warn / crit. */
         .sb {
             --energy: #00d4ff; --energy-dim: rgba(0,212,255,.10); --volt: #8b9cf4;
-            --ok: #36e273; --warn: #ffc107; --crit: #ff5f6d; --info: #17d8f5;
+            --ok: #36e273; --warn: #ffc107; --crit: #ff5f6d; --info: #17d8f5; --violet: #a855f7; --ember: #e76624;
             --panel: rgba(12,20,33,.80); --line: #1a2d47; --line-hi: #24507d;
             --t1: #e6edf7; --t2: #b0bfd2; --t3: #8394ad;
             --display: 'Karantina', 'Heebo', sans-serif;
@@ -1361,7 +1361,7 @@ document.querySelectorAll('.sb-btn').forEach(b => b.addEventListener('click', e 
 const ZM_KEYS = ['decisions', 'missions', 'projects', 'lessons'];
 const ZM_ACC = { decisions: '#00d4ff', missions: '#ff9f43', projects: '#8b9cf4', lessons: '#2dd4bf' };
 const QUAD_TONE = { do: '--crit', plan: '--info', delegate: '--warn', backlog: '--volt' };
-const TYPE_TONE = { expansion: '--energy', new_build: '--volt', maintenance: '--warn', mobility: '--ok', energy_storage: '--info', pre_mobility: '--t2', none: '--t3' };
+const TYPE_TONE = { expansion: '--energy', new_build: '--volt', maintenance: '--warn', mobility: '--ok', energy_storage: '--violet', pre_mobility: '--ember', none: '--t3' };
 const SECTOR_TONE = { planning: '--volt', supervision: '--warn', execution: '--energy', pm_dept: '--ok', unknown: '--t3' };
 const LESSON_BUCKETS = { approved: ['אושרו והופצו', '--ok'], pending: ['בתהליך', '--warn'], draft: ['טיוטות', '--t2'] };
 const RISK_TONE = { high: '--crit', medium: '--warn', low: '--ok' };

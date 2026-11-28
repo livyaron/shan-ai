@@ -78,3 +78,13 @@ def test_writers_refuse_unknown_keys_before_touching_the_db():
     assert asyncio.run(la.set_duration(None, "a", "expansion", "zz", "תכנון", 3, None)) == "סוג תחנה לא מוכר"
     assert asyncio.run(la.set_duration(None, "a", "expansion", "", "לא שלב", 3, None)) == "שלב לא מוכר"
     assert asyncio.run(la.set_duration(None, "a", "expansion", "", "תכנון", 500, None)).startswith("משך")
+
+
+def test_computed_median_biased_short_is_not_used():
+    # 7 short completed runs, but 8 projects still in the stage and longer than the median → biased short
+    comp = {(la.ALL, la.ALL, "עבודה אזרחית"): {"n": 7, "median_days": 75, "open": 8, "open_max_days": 240}}
+    assert not la.trusted(comp[(la.ALL, la.ALL, "עבודה אזרחית")])
+    assert la.effective("new_build", la.ALL, "עבודה אזרחית", {}, comp)["source"] == "default"
+    longer = {"n": 7, "median_days": 75, "open": 2, "open_max_days": 120}       # an open run already past it
+    assert not la.trusted(longer)
+    assert la.trusted({"n": 7, "median_days": 75, "open": 2, "open_max_days": 60})
