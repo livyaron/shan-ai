@@ -86,16 +86,22 @@
         document.documentElement.appendChild(ov); body.classList.add('zoom-open');
         ov.addEventListener('click', e => { if (e.target === ov || e.target === x) close(); });
         document.addEventListener('keydown', onKey);
-        // the graph moves as it is — same drawing, same layout — and is
-        // magnified as a whole (CSS zoom), so text, marks and spacing grow together
-        const w = el.offsetWidth, hgt = el.offsetHeight;
+        // the graph moves into the stage at a narrower layout width, redraws there
+        // (the pages' resize handlers), and is magnified as a whole (CSS zoom) —
+        // so it fills the screen and text, marks and spacing grow together
+        const hgt = el.offsetHeight;
         current = el; placeholder = document.createComment('zoom');
-        el.replaceWith(placeholder); el.classList.add('zoom-live'); el.style.width = w + 'px';
+        el.replaceWith(placeholder); el.classList.add('zoom-live');
         host.appendChild(el);
         const aw = host.clientWidth - 8, ah = host.clientHeight - 8;
-        let f = Math.min(aw / w, ah / hgt, 2.4);
-        if (hgt * Math.min(aw / w, 2.4) > ah && ah / hgt < 1) f = Math.min(1, aw / w);   // taller than the screen: fit the width, scroll
-        el.style.zoom = Math.max(f, .5).toFixed(3);
+        const f = Math.max(1, Math.min(2.2, ah / Math.max(1, hgt)));
+        el.style.width = Math.floor(aw / f) + 'px'; el.style.zoom = f.toFixed(3);
+        redraw();
+        // after the redraw, shrink the magnification if the new drawing is taller than the stage
+        setTimeout(() => { if (current !== el) return;
+            const h2 = el.offsetHeight, f2 = Math.max(1, Math.min(f, ah / Math.max(1, h2)));
+            if (f2 < f - .01) { el.style.width = Math.floor(aw / f2) + 'px'; el.style.zoom = f2.toFixed(3); redraw(); }
+        }, 350);
         if (REDUCED || !G) return;
         G.fromTo(ov, { opacity: 0 }, { opacity: 1, duration: .3 });
         G.fromTo(card, { scale: .86, y: 40, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: .55, ease: 'expo.out', clearProps: 'transform' });
