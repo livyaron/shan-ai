@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, UploadFile, File, BackgroundTasks, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -253,36 +253,10 @@ async def _fc_chance(session: AsyncSession, allowed: set | None, history: list |
         return None
 
 
-@router.get("/risks", response_class=HTMLResponse)
-async def project_risks_page(
-    request: Request,
-    session: AsyncSession = Depends(get_db_session),
-    current_user: User = Depends(get_current_user),
-):
-    """ניתוח סיכונים: the chance to meet each project's energization date,
-    against how its date moved so far. Scoped like the delays page; numbers
-    from fc_feasibility + forecast_reliability (code, no LLM)."""
-    from app.services import forecast_reliability, insight_access, lessons_project_link as lpl, pattern_service
-    scope = await insight_access.scope_for(session, current_user)
-    if not scope.allowed:
-        raise HTTPException(status_code=403, detail=insight_access.NO_ACCESS)
-    frames, _ = await pattern_service.frames_and_patterns(session)
-    allowed = None if insight_access.sees_all(scope) else forecast_reliability.visible_ids(
-        frames, lambda sectors, manager: insight_access.sees_project(scope, sectors, manager))
-    hist = pattern_service._plain(forecast_reliability.analyse(frames, allowed=allowed, with_projects=True))
-    idents = None if allowed is None else {r["identifier"] for r in frames.projects.to_dict("records")
-                                           if r["project_id"] in allowed}
-    from app.services import fc_feasibility
-    try:
-        risk = await fc_feasibility.compute(session, idents, hist.get("projects") or [])
-    except Exception:  # noqa: BLE001
-        logger.exception("fc_feasibility failed")
-        risk = None
-    return templates.TemplateResponse("project_risks.html", {
-        "request": request, "current_user": current_user, "risk": risk,
-        "past": {"move_sizes": hist.get("move_sizes"), "all": hist.get("all")},
-        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"}, "whole_division": allowed is None,
-    })
+@router.get("/risks")
+async def project_risks_page() -> RedirectResponse:
+    """ניתוח סיכונים moved into דפוסים וסיכונים (user, 2026-11-28); old links land there."""
+    return RedirectResponse("/dashboard/projects/insights#risks", status_code=307)
 
 
 def _blockers_scope_key(scope) -> str:
@@ -403,14 +377,18 @@ async def project_insights_page(
     from app.services import lessons_project_link as lpl
     from app.services import forecast_reliability, pattern_service as _ps
     _frames, _ = await _ps.frames_and_patterns(session)
-    # the past joins by identifier onto rows already limited to this viewer's projects
-    _hist = forecast_reliability.analyse(_frames, with_projects=True).get("projects") or []
+    # the past, scoped like the delays page (ניתוח סיכונים lives on this page — user, 2026-11-28)
+    _allowed = None if insight_access.sees_all(scope) else forecast_reliability.visible_ids(
+        _frames, lambda sectors, manager: insight_access.sees_project(scope, sectors, manager))
+    _past = _ps._plain(forecast_reliability.analyse(_frames, allowed=_allowed, with_projects=True))
     fc_chance = await _fc_chance(session, None if insight_access.sees_all(scope)
-                                 else {x["identifier"] for x in view["projects"]}, _hist)
+                                 else {x["identifier"] for x in view["projects"]}, _past.get("projects") or [])
     return templates.TemplateResponse("project_insights.html", {
         "request": request,
         "current_user": current_user,
         "fc_chance": fc_chance,
+        "risk": fc_chance,
+        "past": {"move_sizes": _past.get("move_sizes")},
         "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
         "p": p,
         "view": view,

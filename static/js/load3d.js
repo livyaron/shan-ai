@@ -22,7 +22,7 @@
 
     // ---- 3D entrance: cards rise out of depth as they scroll in
     function entrance(root) {
-        if (REDUCED || !G) return;
+        if (REDUCED || !G || body.dataset.entrance === 'off') return;
         const items = (root || document).querySelectorAll('.card-x, .panel, .kpi, .mc, .sc');
         items.forEach(el => { if (!el.dataset.in) { el.dataset.in = '1'; G.set(el, { transformPerspective: 1100, transformOrigin: '50% 100%' }); } });
         const fresh = [...items].filter(el => el.dataset.in === '1');
@@ -48,53 +48,56 @@
         });
     }
 
-    // ---- enlarge
-    let overlay = null, current = null;
+    // ---- enlarge: the live graph moves into a full-screen stage and redraws
+    // there at the stage's size (handlers, hover and lists keep working); a page
+    // may instead draw a dedicated big version: window.Load3D.drawer(el, host)
+    // returns true when it drew. Closing puts the element back and redraws.
+    let overlay = null, current = null, placeholder = null;
+    const redraw = () => window.dispatchEvent(new Event('resize'));
     function close() {
         if (!overlay) return;
-        const ov = overlay, card = ov.querySelector('.zoom-card'), from = current;
-        overlay = null; current = null;
+        const ov = overlay, card = ov.querySelector('.zoom-card');
+        overlay = null;
         document.removeEventListener('keydown', onKey);
-        const done = () => { ov.remove(); body.classList.remove('zoom-open'); };
-        if (REDUCED || !G || !from || !document.body.contains(from)) return done();
-        const r = from.getBoundingClientRect(), c = card.getBoundingClientRect();
-        G.to(ov, { backgroundColor: 'rgba(4,8,14,0)', backdropFilter: 'blur(0px)', duration: .35 });
-        G.to(card, { x: r.left - c.left, y: r.top - c.top, scaleX: r.width / c.width, scaleY: r.height / c.height,
-            rotateY: -10, opacity: .4, duration: .45, ease: 'power3.in', onComplete: done });
+        const done = () => {
+            if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); }
+            placeholder = null; current = null;
+            ov.remove(); body.classList.remove('zoom-open');
+            if (window.Load3D.onClose) window.Load3D.onClose();
+            redraw();
+        };
+        if (REDUCED || !G) return done();
+        G.to(ov, { opacity: 0, duration: .3 });
+        G.to(card, { rotateX: -10, scale: .9, z: -160, opacity: 0, duration: .35, ease: 'power2.in', onComplete: done });
     }
     function onKey(e) { if (e.key === 'Escape') close(); }
     function open(el) {
-        if (overlay) close();
-        current = el;
+        if (overlay) return;
         const ov = document.createElement('div'); ov.className = 'zoom-ov'; overlay = ov;
         const card = document.createElement('div'); card.className = 'zoom-card';
         const x = document.createElement('button'); x.className = 'zoom-x'; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'סגירה');
-        const clone = el.cloneNode(true);
-        clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
-        clone.querySelectorAll('.zoom-btn').forEach(n => n.remove());
-        // a picture to read, not a second form: edits happen on the page itself
-        clone.querySelectorAll('input,select,textarea,button').forEach(n => { n.disabled = true; });
-        clone.querySelectorAll('details').forEach(n => { n.open = true; });
-        clone.style.transform = ''; clone.style.opacity = '1';
-        clone.querySelectorAll('svg').forEach(s => { s.style.width = '100%'; s.style.height = 'auto'; s.removeAttribute('width'); s.removeAttribute('height'); });
-        card.appendChild(x); card.appendChild(clone); ov.appendChild(card);
+        const host = document.createElement('div'); host.className = 'zoom-host';
+        card.appendChild(x); card.appendChild(host); ov.appendChild(card);
         // on <html>, not <body>: the page transition leaves a transform on <body>,
         // and a transformed ancestor turns position:fixed into position:absolute
         document.documentElement.appendChild(ov); body.classList.add('zoom-open');
         ov.addEventListener('click', e => { if (e.target === ov || e.target === x) close(); });
         document.addEventListener('keydown', onKey);
+        const drawn = window.Load3D.drawer && window.Load3D.drawer(el, host);
+        if (!drawn) {
+            current = el; placeholder = document.createComment('zoom');
+            el.replaceWith(placeholder); el.classList.add('zoom-live'); host.appendChild(el);
+            redraw();
+        }
         if (REDUCED || !G) return;
-        const r = el.getBoundingClientRect(), c = card.getBoundingClientRect();
-        G.fromTo(ov, { backgroundColor: 'rgba(4,8,14,0)', backdropFilter: 'blur(0px)' },
-            { backgroundColor: 'rgba(4,8,14,.78)', backdropFilter: 'blur(6px)', duration: .4 });
-        G.fromTo(card, { x: r.left - c.left, y: r.top - c.top, scaleX: r.width / c.width, scaleY: r.height / c.height,
-                         rotateY: 14, rotateX: -6, opacity: .6, transformPerspective: 1400, transformOrigin: '50% 50%' },
-            { x: 0, y: 0, scaleX: 1, scaleY: 1, rotateY: 0, rotateX: 0, opacity: 1, duration: .7, ease: 'expo.out' });
+        G.fromTo(ov, { opacity: 0 }, { opacity: 1, duration: .35 });
+        G.fromTo(card, { rotateX: 14, scale: .82, z: -260, opacity: 0, transformPerspective: 1400 },
+            { rotateX: 0, scale: 1, z: 0, opacity: 1, duration: .75, ease: 'expo.out' });
     }
     function arm(root) {
-        if (!ZOOM) return;
-        (root || document).querySelectorAll(ZOOM).forEach(el => {
-            if (el.dataset.zoomArmed) return;
+        if (!ZOOM && !document.querySelector('[data-zoom-me]')) return;
+        (root || document).querySelectorAll(ZOOM || '[data-zoom-me]').forEach(el => {
+            if (el.dataset.zoomArmed || el.closest('.zoom-ov')) return;
             el.dataset.zoomArmed = '1';
             el.classList.add('zoomable');
             const b = document.createElement('button');
@@ -102,7 +105,7 @@
             b.addEventListener('click', e => { e.stopPropagation(); open(el); });
             el.appendChild(b);
             el.addEventListener('click', e => {
-                if (e.target.closest(INTERACTIVE)) return;
+                if (el.closest('.zoom-ov') || e.target.closest(INTERACTIVE)) return;
                 if (window.getSelection && String(window.getSelection())) return;
                 e.stopPropagation();            // a graph inside a card opens itself, not its card
                 open(el);
@@ -117,5 +120,5 @@
     let pend = 0;
     new MutationObserver(() => { clearTimeout(pend); pend = setTimeout(() => all(), 120); })
         .observe(document.querySelector('.wrap') || body, { childList: true, subtree: true });
-    window.Load3D = { open, close, refresh: all };
+    window.Load3D = Object.assign(window.Load3D || {}, { open, close, refresh: all, isOpen: () => !!overlay });
 })();

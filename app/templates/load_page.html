@@ -62,6 +62,11 @@
         .delta { font-family: var(--mono); font-weight: 600; font-size: .78rem; } .delta.up { color: var(--warn); } .delta.dn { color: var(--ok); }
         /* energization columns */
         #targets { display: block; width: 100%; height: 210px; overflow: visible; }
+        #fc-chart { display: block; width: 100%; height: 230px; overflow: visible; }
+        .zoom-card #targets, .zoom-card #fc-chart, .mc-big svg { height: 58vh; }
+        .mc-big svg { height: 60vh; }
+        .mc-big { background: transparent; border: 0; }
+        .zoom-card .heat td, .zoom-card .heat th { font-size: .95rem; padding: .45rem .5rem; }
         #t-list { margin-top: .6rem; }
         .chip-n { display: inline-block; background: #0b1320; border: 1px solid var(--border-hi); border-radius: 999px; padding: .12rem .6rem; margin: .15rem; font-size: .8rem; }
         /* heat */
@@ -103,9 +108,11 @@
         @keyframes fade { from { opacity: 0; } }
         @keyframes grow { from { transform: scaleY(0); } }
         @keyframes pulse { 0%, 100% { opacity: .85; } 50% { opacity: .25; } }
-    </style>
+            /* FC chart: the hovered month lights up, the rest dims */
+        #fc-chart .fc-seg { transition: opacity .2s, filter .2s; } #fc-chart.fc-hov .fc-seg { opacity: .35; } #fc-chart.fc-hov .fc-seg.on { opacity: 1; filter: brightness(1.35) drop-shadow(0 0 10px #fff6) !important; }
+</style>
 </head>
-<body data-zoom=".card-x:not(#builder), .mc" data-tilt=".kpi, .mc">
+<body data-zoom="#fc-card, #tg-card, #heat-card, .mc" data-tilt=".kpi">
 {% include "_navbar.html" %}
 <div class="wrap">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -145,7 +152,7 @@
     </div>
 
     {% if fc_months %}
-    <div class="card-x">
+    <div class="card-x" id="fc-card">
         <div class="sec-h">
             <div><h2>📅 תאריכי חשמול מסתמנים — 36 החודשים הבאים</h2>
                 <div class="hint">תאריך הסיום המסתמן של כל פרויקט חי, כפי שמנהל הפרויקט עדכן בקובץ — בלי מודל. צבע = סוג הפרויקט. ריחוף מראה את הפרויקטים, לחיצה פותחת רשימה.</div></div>
@@ -157,7 +164,7 @@
     </div>
     {% endif %}
 
-    <div class="card-x">
+    <div class="card-x" id="tg-card">
         <div class="sec-h">
             <div><h2>⚡ יעדי חשמול לפי חודש</h2>
                 <div class="hint">החשמולים בגרף העומסים: תאריך החשמול המסתמן, ולפרויקט שתאריך החשמול שלו כבר עבר — לפי ההנחות. כאן רואים גם את התרחיש. לחיצה על עמודה מראה את הפרויקטים.</div></div>
@@ -167,7 +174,7 @@
         <div id="t-list"></div>
     </div>
 
-    <div class="card-x">
+    <div class="card-x" id="heat-card">
         <div class="sec-h">
             <div><h2>מפת חום — 24 החודשים הבאים</h2><div class="hint">צבע בהיר = עומס גבוה. אותו סולם לכל השורות, כך שאפשר להשוות ביניהן. המסגרת = חודש הדוח.</div></div>
             <span class="scale">נמוך <i></i> גבוה</span>
@@ -314,10 +321,16 @@
         document.getElementById("view-hint").textContent = HINTS[view];
         const ks = keys();
         if (!ks.length) { h("div", "hint", view.indexOf("resource") === 0 ? "אין עדיין משאבים עם כמויות בהנחות היסוד." : "אין נתונים.", box); return; }
-        ks.forEach(function (k, n) {
+        ks.forEach(function (k, n) { drawCard(k, n, box, 150); });
+    }
+    // one series as a card; the enlarged view draws the same card, taller
+    function drawCard(k, n, box, H) {
+        {
+            const big = H > 150;
             const base = (BASE[view] || {})[k] || MONTHS.map(function () { return 0; }), sc = scen ? (scen[view] || {})[k] : null;
             const col = colorOf(k);
-            const card = h("div", "mc", undefined, box); card.style.setProperty("--i", n);
+            const card = h("div", "mc" + (big ? " mc-big" : ""), undefined, box); card.style.setProperty("--i", n);
+            card.dataset.k = k; card.dataset.n = n;
             const top = h("div", "top", undefined, card), nm = h("div", "nm", undefined, top);
             const sw = h("i", "", undefined, nm); sw.style.background = col; h("span", "", label(k), nm);
             const now = h("div", "now", undefined, top), nb = h("b", "n", "0", now); h("span", "", "עכשיו · " + fm(MONTHS[reportIdx]), now);
@@ -332,20 +345,20 @@
             }
             const hv = h("div", "hv", "", card);
             const svg = el("svg", {}, card);
-            const W = svg.clientWidth || 300, H = 150, pad = { l: 26, r: 4, t: 8, b: 18 };
+            const W = svg.clientWidth || 300, pad = big ? { l: 40, r: 8, t: 14, b: 28 } : { l: 26, r: 4, t: 8, b: 18 }, fz = big ? 13 : 9;
             svg.setAttribute("viewBox", "0 0 " + W + " " + H);
             let max = 0; base.concat(sc || []).forEach(function (v) { if (v > max) max = v; });
             max = Math.max(1, max) * 1.15;
-            const g = geo(W, H, pad, max), defs = el("defs", {}, svg), uid = view + n;
+            const g = geo(W, H, pad, max), defs = el("defs", {}, svg), uid = view + n + (big ? "z" : "");
             const gr = el("linearGradient", { id: "a" + uid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
             el("stop", { offset: "0%", "stop-color": col, "stop-opacity": .55 }, gr); el("stop", { offset: "100%", "stop-color": col, "stop-opacity": .04 }, gr);
             const gm = el("linearGradient", { id: "m" + uid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
             el("stop", { offset: "0%", "stop-color": col, "stop-opacity": .22 }, gm); el("stop", { offset: "100%", "stop-color": col, "stop-opacity": 0 }, gm);
             [0, .5, 1].forEach(function (f) {
                 el("line", { x1: pad.l, x2: W - pad.r, y1: g.y(max / 1.15 * f), y2: g.y(max / 1.15 * f), stroke: css("--grid") }, svg);
-                const t = el("text", { x: pad.l - 4, y: g.y(max / 1.15 * f) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = r1(max / 1.15 * f);
+                const t = el("text", { x: pad.l - 4, y: g.y(max / 1.15 * f) + 3, fill: css("--text-3"), "font-size": fz, "text-anchor": "end" }, svg); t.textContent = r1(max / 1.15 * f);
             });
-            yearMarks(MONTHS).forEach(function (k) { const t = el("text", { x: g.x(k.pos), y: H - 4, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year; });
+            yearMarks(MONTHS).forEach(function (k) { const t = el("text", { x: g.x(k.pos), y: H - (big ? 8 : 4), fill: css("--text-3"), "font-size": fz, "text-anchor": "middle" }, svg); t.textContent = k.year; });
             const layer = el("g", {}, svg), cp = reveal(svg, g, uid); if (cp) layer.setAttribute("clip-path", cp);
             el("path", { d: areaOf(base, g, 0, reportIdx), fill: "url(#a" + uid + ")" }, layer);
             el("path", { d: areaOf(base, g, reportIdx, MONTHS.length - 1), fill: "url(#m" + uid + ")" }, layer);
@@ -373,7 +386,7 @@
                 hv.textContent = fm(MONTHS[i]) + " · " + (v === null || v === undefined ? "אין דוח" : r1(v)) + (sc && sc[i] !== v && sc[i] !== null ? " → " + r1(sc[i]) : "") + (i <= reportIdx ? " · בפועל" : "");
                 card.classList.add("hovering");
             } });
-        });
+        }
     }
     // ---- KPI row
     function sparkBars(svg, vals, col) {
@@ -410,7 +423,8 @@
     // ---- energization columns
     function drawTargets() {
         const svg = document.getElementById("targets"); clear(svg);
-        const W = svg.clientWidth || 900, H = 210, pad = { l: 28, r: 6, t: 10, b: 26 };
+        const big = !!svg.closest(".zoom-card");
+        const W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 210, pad = { l: 28, r: 6, t: 10, b: 26 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
         const idx = []; for (let i = reportIdx; i < MONTHS.length; i++) idx.push(i);
         const a = idx.map(function (i) { return TARGETS.counts[i] || 0; }), b = scenTargets ? idx.map(function (i) { return scenTargets.counts[i] || 0; }) : null;
@@ -457,14 +471,15 @@
     function drawFc() {
         const svg = document.getElementById("fc-chart"); if (!svg || !FCM) return; clear(svg);
         const types = TYPE_ORDER.filter(function (t) { return FCM.by_type[t]; });
-        const n = FCM.months.length, W = svg.clientWidth || 900, H = 230, pad = { l: 28, r: 6, t: 10, b: 26 };
+        const big = !!svg.closest(".zoom-card");
+        const n = FCM.months.length, W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 230, pad = { l: 28, r: 6, t: 10, b: 26 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
         const tot = FCM.months.map(function (_, i) { return types.reduce(function (s, t) { return s + FCM.by_type[t][i]; }, 0); });
         const max = Math.max(1, Math.max.apply(null, tot)) * 1.12, bw = (W - pad.l - pad.r) / n;
         const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
         [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.12 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = v; });
         const sum = tot.reduce(function (s, v) { return s + v; }, 0);
-        document.getElementById("fc-sum").textContent = sum + " תאריכים ב-" + n + " חודשים" + (FCM.past ? " · " + FCM.past + " כבר עברו" : "") + (FCM.beyond ? " · " + FCM.beyond + " אחרי" : "") + (FCM.none ? " · " + FCM.none + " בלי FC" : "");
+        document.getElementById("fc-sum").textContent = sum + " תאריכים ב-" + n + " חודשים" + (FCM.past ? " · " + FCM.past + " כבר עברו" : "") + (FCM.beyond ? " · " + FCM.beyond + " אחרי" : "") + (FCM.none ? " · " + FCM.none + " בלי תאריך חשמול מסתמן" : "");
         const leg = document.getElementById("fc-legend"); clear(leg);
         types.forEach(function (t) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.background = css(TYPE_COLOR[t]); s.appendChild(document.createTextNode(TYPE_LABEL[t] || t)); });
         yearMarks(FCM.months).forEach(function (k) { const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year; });
@@ -474,8 +489,11 @@
             let acc = 0;
             types.forEach(function (t) {
                 const v = FCM.by_type[t][i]; if (!v) return;
-                const r = el("rect", { x: x0 + off, y: y(acc + v), width: w, height: Math.max(0, y(acc) - y(acc + v) - (acc ? 1 : 0)), fill: css(TYPE_COLOR[t]) }, svg);
-                if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 600, delay: i * 12, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
+                const top = acc + v === tot[i];
+                const r = el("rect", { x: x0 + off, y: y(acc + v), width: w, height: Math.max(0, y(acc) - y(acc + v) - (acc ? 2 : 0)), rx: top ? Math.min(4, w / 2) : 0, fill: css(TYPE_COLOR[t]),
+                    "class": "fc-seg fc-m" + i, style: "filter: drop-shadow(0 0 6px " + css(TYPE_COLOR[t]) + "88)" }, svg);
+                // the months rise as a wave, the near future first, with a small overshoot
+                if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)", opacity: 0 }, { transform: "scaleY(1.06)", opacity: 1, offset: .75 }, { transform: "scaleY(1)" }], { duration: 900, delay: 120 + i * 22 + acc * 8, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }); }
                 acc += v;
             });
             const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
@@ -486,7 +504,8 @@
                 const more = (FCM.names[String(i)] || []).length - 5; if (more > 0) h("div", "hint", "ועוד " + more + "…", tip);
                 tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 290) + "px"; tip.style.top = (ev.clientY + 14) + "px";
             });
-            hit.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+            hit.addEventListener("mouseenter", function () { svg.classList.add("fc-hov"); svg.querySelectorAll(".fc-m" + i).forEach(function (q) { q.classList.add("on"); }); });
+            hit.addEventListener("mouseleave", function () { tip.style.display = "none"; svg.classList.remove("fc-hov"); svg.querySelectorAll(".fc-m" + i).forEach(function (q) { q.classList.remove("on"); }); });
             hit.addEventListener("click", function () {
                 const box = document.getElementById("fc-list"); clear(box);
                 const names = FCM.names[String(i)] || [];
@@ -521,6 +540,16 @@
         });
     }
     function redraw() { drawMulti(); drawFc(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
+    // the enlarge stage: a small multiple is drawn again, big, with the same hover
+    window.Load3D = Object.assign(window.Load3D || {}, {
+        drawer: function (elx, host) {
+            if (!elx.classList.contains("mc")) return false;
+            h("div", "hint mb-2", HINTS[view], host);
+            drawCard(elx.dataset.k, +elx.dataset.n, host, Math.round(innerHeight * .6));
+            return true;
+        },
+        onClose: function () { cards = cards.filter(function (c) { return document.body.contains(c.el || document.body); }); },
+    });
     document.querySelectorAll("tr.c-row").forEach(function (r) {
         r.addEventListener("click", function (ev) { if (ev.target.tagName === "A") return;
             const d = document.querySelector('tr.c-det[data-i="' + r.dataset.i + '"]'); if (d) d.hidden = !d.hidden; });

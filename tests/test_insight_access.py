@@ -183,7 +183,7 @@ def test_rtl_signed_numbers_and_spans_stay_isolated():
     html = _admin_html(p)
     assert '<bdi class="ltr">-2.5</bdi>' in html                    # not "2.5-"
     assert '<bdi class="ltr">≥' in html                             # not "25≤"
-    body = html[html.index("<body>"):]
+    body = html[html.index("<body"):]
     assert "→" not in body.replace("→ חזרה לפרויקטים", "")          # an LTR arrow points backwards in RTL
 
 

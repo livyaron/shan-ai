@@ -74,7 +74,7 @@
         .ai-ul { margin: .2rem 0; padding-right: 1.2rem; font-size: .88rem; line-height: 1.6; }
     </style>
 </head>
-<body>
+<body data-entrance="off">
 {% include "_navbar.html" %}
 {% set m = p.metrics %}
 {% set conf_he = {'high': 'ביטחון גבוה', 'medium': 'ביטחון בינוני', 'low': 'ביטחון נמוך', 'small_sample': 'מדגם קטן'} %}
@@ -102,7 +102,7 @@
             {% if current_user.is_admin %}<a href="/dashboard/projects/insights/access" class="btn btn-outline-info btn-sm">👥 הרשאות ושיוך</a>{% endif %}
             <a href="/dashboard/projects/blockers" class="btn btn-outline-info btn-sm">🚧 חסמים</a>
             <a href="/dashboard/projects/delays" class="btn btn-outline-info btn-sm">⏱ ניתוח עיכובים</a>
-            <a href="/dashboard/projects/risks" class="btn btn-outline-info btn-sm">🎯 ניתוח סיכונים</a>
+            <a href="#risks" class="btn btn-outline-info btn-sm">🎯 ניתוח סיכונים</a>
             <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
         </div>
     </div>
@@ -458,46 +458,8 @@
     </div>
 
     {% endif %}
-    {% if fc_chance and fc_chance.portfolio.n %}
-    {# ── Past × future: how the date moved so far (patterns) × the chance to meet it (fc_feasibility) ── #}
-    {% set pf = fc_chance.portfolio %}{% set hq = fc_chance.history or {} %}
-    <div class="card-x pf-card">
-        <div class="d-flex justify-content-between flex-wrap gap-2 align-items-baseline">
-            <h2>🎯 עבר ועתיד — מי כבר נדחה, ומי עוד צפוי להידחות</h2>
-            <a class="btn btn-outline-info btn-sm" href="/dashboard/projects/risks">לניתוח הסיכונים המלא ←</a>
-        </div>
-        <div class="sub mb-2">העבר: כמה זז תאריך החשמול המסתמן מאז התאריך הראשון שנמסר (מנוע הדפוסים). העתיד: הסיכוי שהפרויקט יעמוד בתאריך הנוכחי, לפי השלבים שנותרו והנחות היסוד. צפויים לעמוד: <b class="n">{{ pf.expected|round|int }}</b> מתוך {{ pf.n }} ({{ pf.share }}%, טווח <bdi dir="ltr">{{ pf.p10 }}–{{ pf.p90 }}</bdi>).</div>
-        <div class="pf-grid">
-            {% for k, cls, hint in [('chronic', 'pf-red', 'דפוס שחוזר — סביר שיידחה שוב'), ('hidden', 'pf-amber', 'הסיכון החדש: הדוחות עוד לא מראים אותו'),
-                                     ('recovering', 'pf-blue', 'נדחה, אבל התאריך החדש סביר'), ('steady', 'pf-green', 'יציב וסביר')] %}
-            {% set rows = fc_chance.rows|selectattr('quadrant', 'equalto', k)|list %}
-            <div class="pf-q {{ cls }}" style="--i:{{ loop.index0 }}">
-                <div class="pf-top"><b class="n">{{ rows|length }}</b><span>{{ (hq.labels or {}).get(k, k) }}</span></div>
-                <div class="pf-hint">{{ hint }}</div>
-                {% for r in (rows|sort(attribute='p'))[:4] %}<a class="pf-row" href="/dashboard/projects/p/{{ r.identifier|urlencode }}"><span>{{ r.name }}</span><i class="n">{{ (r.p * 100)|round|int }}% · {{ r.past_moved_months if r.past_moved_months is not none else '—' }} ח׳</i></a>{% endfor %}
-                {% if rows|length > 4 %}<div class="pf-more">ועוד {{ rows|length - 4 }} — בניתוח הסיכונים</div>{% endif %}
-            </div>
-            {% endfor %}
-        </div>
-        <div class="caveat">כל שורה: סיכוי לעמוד בתאריך · כמה חודשים זז התאריך עד היום. "נדחה בעבר" = זז במצטבר חודש ומעלה; "לא צפוי לעמוד" = סיכוי מתחת ל-33%.{% if pf.defaulted %} {{ pf.defaulted }} מתוך {{ pf.n }} נשענים על ברירת מחדל בהנחות היסוד.{% endif %}</div>
-    </div>
-    <style>
-        .pf-card { border-color: rgba(255,179,122,.35); }
-        .pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: .75rem; }
-        .pf-q { border-radius: 14px; padding: .85rem .9rem; background: rgba(8,14,24,.65); border: 1px solid var(--border);
-                border-top: 3px solid var(--q); animation: pfRise .8s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 90ms);
-                transition: transform .25s, box-shadow .25s; }
-        .pf-q:hover { transform: translateY(-3px) perspective(800px) rotateX(3deg); box-shadow: 0 14px 34px -14px var(--q); }
-        .pf-red { --q: #e5484d; } .pf-amber { --q: #d29b05; } .pf-blue { --q: #3987e5; } .pf-green { --q: #2fa36b; }
-        .pf-top { display: flex; align-items: baseline; gap: .55rem; } .pf-top b { font-size: 1.9rem; color: var(--q); }
-        .pf-top span { font-weight: 600; font-size: .9rem; } .pf-hint { color: var(--text-3); font-size: .76rem; margin-bottom: .45rem; }
-        .pf-row { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; padding: .18rem 0; border-top: 1px solid rgba(30,58,95,.4); color: var(--text-1); text-decoration: none; }
-        .pf-row i { font-style: normal; color: var(--text-2); white-space: nowrap; } .pf-row:hover span { color: #8bc6ff; }
-        .pf-more { color: var(--text-3); font-size: .74rem; margin-top: .3rem; }
-        @keyframes pfRise { from { opacity: 0; transform: translateY(18px) perspective(800px) rotateX(12deg); } }
-        @media (prefers-reduced-motion: reduce) { .pf-q { animation: none; } }
-    </style>
-    {% endif %}
+    {# ניתוח סיכונים — inside patterns & risks, not a separate page (user, 2026-11-28) #}
+    {% set l3d_bg = false %}{% include "_risk_analysis.html" %}
     {% if 'lists' in view.sections %}
     {# ── Lists ── #}
     <div class="card-x">
@@ -548,5 +510,6 @@
     {% endif %}
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+{% set l3d_bg = false %}{% include "_load_3d.html" %}
 </body>
 </html>
