@@ -29,7 +29,8 @@ LOG_PREFIX = "LOAD_BASELINE "
 NONE = "—"
 
 _LINKS_SQL = text("""
-    SELECT lp.shan_project_identifier AS identifier, lp.project_type AS l_type, lp.station_type
+    SELECT lp.shan_project_identifier AS identifier, lp.project_type AS l_type, lp.station_type,
+           COALESCE(lp.station_type_set, true) AS station_set
     FROM lessons.projects lp
     WHERE lp.shan_project_identifier IS NOT NULL AND lp.shan_project_identifier <> ''
 """)
@@ -39,7 +40,7 @@ _LESSONS_TOTAL_SQL = text("SELECT COUNT(*) FROM lessons.projects")
 async def load_links(session) -> tuple[pd.DataFrame, int]:
     rows = (await session.execute(_LINKS_SQL)).all()
     total = (await session.execute(_LESSONS_TOTAL_SQL)).scalar() or 0
-    return pd.DataFrame(rows, columns=["identifier", "l_type", "station_type"]), int(total)
+    return pd.DataFrame(rows, columns=["identifier", "l_type", "station_type", "station_set"]), int(total)
 
 
 def _segments(snaps: pd.DataFrame) -> list[dict[str, Any]]:
@@ -102,6 +103,11 @@ def compute(frames: ps.Frames, links: pd.DataFrame, lessons_total: int) -> dict[
         "identifiers_linked_twice": int((dup > 1).sum()),
         "lessons_links_to_unknown_or_inactive": int((~first["identifier"].isin(active["identifier"])).sum()),
         "active_by_lessons_type_x_station": tab(act[linked], "l_type", "station_type"),
+        # station_type_set = a person picked the station type; false = still the column default
+        "active_station_set_by_lessons_type": tab(act[linked].assign(
+            station_set=act[linked]["station_set"].map({True: "set", False: "unset"})), "l_type", "station_set"),
+        "active_by_lessons_type_x_station_set_only": tab(act[linked & (act["station_set"] == True)],  # noqa: E712
+                                                         "l_type", "station_type"),
         "active_file_type_x_lessons_type": tab(act, "project_type", "l_type"),
         "active_by_stage": {str(k): int(v) for k, v in
                             active.merge(snaps.sort_values("report_date").drop_duplicates("project_id", keep="last")
