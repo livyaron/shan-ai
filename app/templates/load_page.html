@@ -417,7 +417,7 @@
             };
             if (b) { draw(a[n], bw * .55, Math.max(1, bw * .4 - 1), css("--axis")); draw(b[n], bw * .12, Math.max(1, bw * .4 - 1), css("--s7")); }
             else draw(a[n], bw * .15, Math.max(1, bw * .7), css("--s3"));
-            if (MONTHS[mi].slice(5, 7) === "01" || n === 0) { const t = el("text", { x: x0 + bw / 2, y: H - 8, fill: n ? css("--text-3") : css("--cyan"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = n ? MONTHS[mi].slice(0, 4) : "דוח " + fm(MONTHS[mi]); }
+            if ((MONTHS[mi].slice(5, 7) === "01" && n > 2) || n === 0) { const t = el("text", { x: x0 + bw / 2, y: H - 8, fill: n ? css("--text-3") : css("--cyan"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = n ? MONTHS[mi].slice(0, 4) : "דוח " + fm(MONTHS[mi]); }
             const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
             hit.addEventListener("mousemove", function (ev) {
                 clear(tip); h("b", "", fm(MONTHS[mi]) + " · " + a[n] + " חשמולים" + (b ? " (בתרחיש " + b[n] + ")" : ""), tip);
