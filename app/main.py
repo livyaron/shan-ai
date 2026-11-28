@@ -675,6 +675,11 @@ async def startup():
                 async with async_session_maker() as session:
                     _alt = await load_alternatives.compute(session)
                 print("LOAD_ALTERNATIVES " + _json.dumps(_alt, ensure_ascii=False, default=str), flush=True)
+                from app.services import fc_feasibility                # counts only — chance to meet FC
+                async with async_session_maker() as session:
+                    _ff = await fc_feasibility.compute(session)
+                print("FC_FEASIBILITY " + _json.dumps({"portfolio": _ff.get("portfolio"), "by_type": _ff.get("by_type")},
+                                                      ensure_ascii=False), flush=True)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)

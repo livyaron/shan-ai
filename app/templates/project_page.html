@@ -113,6 +113,9 @@
         {% endif %}
     </div>
 
+    {% import '_fc_chance.html' as ffc with context %}
+    {% if fc_chance and fc_chance.rows %}{{ ffc.project(fc_chance.rows[0], fc_chance) }}{% endif %}
+
     {# ── Level 3: deep AI reading (PLAN.md P5). Level = rules; prose = AI, validated. ── #}
     {% set levels = levels or {} %}
     <div class="card-x" id="ai">
