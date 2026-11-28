@@ -408,3 +408,18 @@ def test_no_create_right_no_button():
     assert re.findall(r'href="([^"]+)"', views["projects"]) == ["/lessons/m/new"]
     head = only.split('class="st-grid"')[0]
     assert "/lessons/m/new" in head and "?new=1" not in head
+
+
+def test_project_type_pie_counts_each_project_once_and_drills_to_the_same_rows():
+    from app.services import project_kpis as pk
+    rows = [{"identifier": str(i), "stage": st, "sectors": [], "project_type": t} for i, (st, t) in enumerate([
+        ("תכנון", "הרחבה"), ("בדיקות", "הרחבה"), ("תכנון", "הקמה"), ("הסכם- אגירת אנרגיה", "הקמה"),
+        ("בדיקות", "ניידת"), ("תכנון", "קדם ניידות"), ("תכנון", None)])]
+    b = pk.board(rows, None)
+    types = {k: n for k, _label, n in b["types"]}
+    assert types == {"expansion": 2, "new_build": 1, "energy_storage": 1, "mobility": 1, "pre_mobility": 1, "none": 1}
+    assert sum(types.values()) == len(rows) == b["active"]
+    for k, n in types.items():
+        assert len(pk.rows_for("type:" + k, rows, None)[2]) == n
+    assert pk.rows_for("type:nope", rows, None) is None
+    assert {r[0] for r in b["stages_mobile"]} == {"בדיקות"}        # ניידת goes to the mobility breakdown too
