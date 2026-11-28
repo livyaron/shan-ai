@@ -655,6 +655,17 @@ async def startup():
             from app.services import lessons_project_link    # stage הסכם- אגירת אנרגיה → type, no upload needed
             async with async_session_maker() as session:
                 print(f"STORAGE_TYPES aligned: {await lessons_project_link.align_storage_types(session)}", flush=True)
+            import json as _json
+            from collections import Counter as _Counter
+            from app.services import load_engine                 # counts only — placed / why not / flags
+            async with async_session_maker() as session:
+                _base = await load_engine.snapshot(session)
+            if _base["as_of"]:
+                _r = load_engine.run(_base)
+                print("LOAD_ENGINE " + _json.dumps({
+                    "as_of": _base["as_of"].isoformat(), "live": len(_base["projects"]), "placed": _r["placed"],
+                    "unplaced": dict(_Counter(u["reason"] for u in _r["unplaced"])),
+                    "late_vs_target": len(_r["late"]), "past_due": _r["past_due_n"]}, ensure_ascii=False), flush=True)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)
