@@ -121,11 +121,12 @@ def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, A
     out = []
     for r in last.to_dict("records"):
         ptype, station = classes.get(r["project_id"], (None, la.ALL))
-        fc = r.get("fc")
+        fc, dev = r.get("fc"), r.get("dev")
         out.append({
             "pid": r["project_id"], "identifier": r["identifier"], "name": r.get("name") or r["identifier"],
             "manager": r.get("manager"), "ptype": ptype, "station": station, "stage": ss.normalize_stage(r["stage"]),
             "fc": None if fc is None or pd.isna(fc) else pd.Timestamp(fc).date(),
+            "dev": None if dev is None or pd.isna(dev) else pd.Timestamp(dev).date(),
             "elapsed": max(0, (as_of - entered.get(r["project_id"], as_of)).days),
         })
     return out, as_of, snaps
@@ -133,8 +134,14 @@ def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, A
 
 # ---------------------------------------------------------------- placement
 
-def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
-    """dur(ptype, station, stage) → days | None. Returns {windows, flags, reason, forward}. Pure."""
+METHODS = ("standard", "scaled", "forward")
+
+
+def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict[str, Any]:
+    """dur(ptype, station, stage) → days | None. Returns {windows, flags, reason, forward}.
+    method: "standard" — standard durations back from the target; "scaled" — the
+    stages left are stretched / compressed by one ratio to fit today → target
+    (`ratio` = available / needed); "forward" — standard durations from today. Pure."""
     ptype, stage = p.get("ptype"), p.get("stage")
     if not ptype:
         return {"windows": [], "flags": [], "reason": "no_type"}
@@ -154,11 +161,15 @@ def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
     if fc is None and pre:
         return {"windows": [], "flags": [], "reason": "no_target"}
     target = fc
-    if pre and fc < as_of:
+    if pre and method == "forward":
+        target = forward
+    elif pre and fc < as_of:
         flags.append("past_due")
         target = forward
     elif pre and forward > fc + timedelta(days=TOLERANCE_DAYS):
         flags.append("late_vs_target")
+    if pre and method == "scaled" and "past_due" not in flags:
+        return _scaled(p, as_of, d, pre, post, left_now, target, forward, flags)
     windows: list[tuple[str, date, date]] = []
     end = target
     for s in reversed(pre):
@@ -184,6 +195,22 @@ def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
         start = start + timedelta(days=max(length, 1))
     return {"windows": windows, "flags": flags, "reason": None, "forward": forward,
             "late_days": (forward - fc).days if forward and fc and "late_vs_target" in flags else None}
+
+
+def _scaled(p, as_of, d, pre, post, left_now, target, forward, flags) -> dict[str, Any]:
+    """The stages left, one ratio each, from today to the target. Pure."""
+    needed = max(left_now + sum(d[s] for s in pre[1:]), 1)
+    ratio = max((target - as_of).days, 1) / needed
+    windows, start = [], as_of
+    for i, s in enumerate(pre):
+        length = max(round((left_now if i == 0 else d[s]) * ratio), 1)
+        windows.append((s, start, start + timedelta(days=length)))
+        start += timedelta(days=length)
+    for s in post:
+        windows.append((s, start, start + timedelta(days=max(d[s], 1))))
+        start += timedelta(days=max(d[s], 1))
+    return {"windows": windows, "flags": flags, "reason": None, "forward": forward, "ratio": round(ratio, 2),
+            "late_days": (forward - p["fc"]).days if "late_vs_target" in flags else None}
 
 
 def apply_changes(projects: list[dict[str, Any]], changes: list[dict[str, Any]], as_of: date
@@ -320,7 +347,7 @@ def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> di
 
     placed, unplaced, flagged = {}, [], []
     for p in projects:
-        pl = place(p, as_of, dur)
+        pl = place(p, as_of, dur, base.get("method", "standard"))
         if pl["reason"]:
             unplaced.append({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
                              "reason": pl["reason"], "missing": pl.get("missing", [])})

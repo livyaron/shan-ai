@@ -671,6 +671,10 @@ async def startup():
                     _sc = await load_scenarios.compute(session)
                 print("LOAD_SCENARIOS " + _json.dumps({s["key"]: {"affected": s["affected"], "placed": s["placed"]}
                                                        for s in _sc.get("scenarios", [])}), flush=True)
+                from app.services import load_alternatives            # counts only — every anchor × placement
+                async with async_session_maker() as session:
+                    _alt = await load_alternatives.compute(session)
+                print("LOAD_ALTERNATIVES " + _json.dumps(_alt, ensure_ascii=False, default=str), flush=True)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)
