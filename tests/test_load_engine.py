@@ -121,3 +121,10 @@ def test_pre_mobility_is_out_of_the_load():
                        pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
     live, as_of, snaps = le.current_projects(frames, {})
     assert [p["identifier"] for p in live] == ["A"] and set(snaps["project_id"]) == {1}
+
+
+def test_percent_of_a_position_becomes_people():
+    req = le._req_lookup([SimpleNamespace(project_type="expansion", station_type="", stage="תכנון", resource_id=1, quantity=250),
+                          SimpleNamespace(project_type="expansion", station_type="", stage="תכנון", resource_id=2, quantity=3)],
+                         {1: "אחוז משרה", 2: "מנוף"})
+    assert req[("expansion", "", "תכנון")] == {1: 2.5, 2: 3}

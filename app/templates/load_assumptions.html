@@ -93,8 +93,8 @@
     <div class="card-x">
         <h2>משאבים נדרשים — {{ types[ptype] }}{% if station %} · {{ stations[station] }}{% endif %}</h2>
         <div class="sub mb-2">כל משאב בכרטיס משלו: כמה ממנו פרויקט <b>אחד</b> צריך בזמן שהוא בכל שלב. שדה ריק = לא נדרש בשלב הזה.
-            <b>משרה</b> = אדם אחד במשרה מלאה לאורך כל השלב: 1 = אדם שלם, 0.5 = חצי מזמנו, 0.2 = יום בשבוע. כך 10 פרויקטים בשלב עם 0.2 משגיח = 2 משגיחים במקביל.
-            ליחידה אחרת (ימי עבודה בחודש, צוותי קבלן, מנופים) — כתוב אותה כשאתה מוסיף משאב.</div>
+            <b>אחוז משרה</b>: 100 = אדם אחד במשרה מלאה לאורך כל השלב, 50 = חצי מזמנו, 20 = יום בשבוע. כך 10 פרויקטים בשלב עם 20% משגיח = 2 משגיחים במקביל.
+            סימון "נדרש" ממלא 100% — אפשר לשנות. ליחידה אחרת (ימי עבודה, צוותי קבלן, מנופים) — כתוב אותה כשאתה מוסיף משאב.</div>
         {% for res in resources %}
         {% set ns = namespace(c=0) %}{% for r in rows %}{% if res.id in r.requirements %}{% set ns.c = ns.c + 1 %}{% endif %}{% endfor %}
         <details class="res-card" {% if loop.first %}open{% endif %}>
@@ -105,12 +105,17 @@
             </summary>
             <div class="res-grid">
                 {% for r in rows %}
-                <label class="res-row" data-stage="{{ r.stage }}">
-                    <span>{{ r.stage }}</span>
-                    <input class="form-control form-control-sm q n req" type="number" step="0.1" min="0" data-res="{{ res.id }}"
-                           value="{{ r.requirements.get(res.id, '') }}" data-old="{{ r.requirements.get(res.id, '') }}" placeholder="—">
-                    <span class="hint">{{ res.unit }}</span>
-                </label>
+                {% set pct = res.unit == percent_unit %}
+                <div class="res-row" data-stage="{{ r.stage }}">
+                    <label class="d-flex gap-2 align-items-center" style="flex:1; cursor:pointer">
+                        <input type="checkbox" class="need" {% if res.id in r.requirements %}checked{% endif %} data-default="{{ default_percent if pct else 1 }}">
+                        <span>{{ r.stage }}</span>
+                    </label>
+                    <input class="form-control form-control-sm q n req" type="number" step="{{ 5 if pct else 0.1 }}" min="0" data-res="{{ res.id }}"
+                           value="{{ r.requirements.get(res.id, '')|round|int if pct and res.id in r.requirements else r.requirements.get(res.id, '') }}"
+                           data-old="{{ r.requirements.get(res.id, '') }}" placeholder="—">
+                    <span class="hint">{{ '%' if pct else res.unit }}</span>
+                </div>
                 {% endfor %}
             </div>
         </details>
@@ -124,7 +129,7 @@
             <select class="form-select form-select-sm" style="max-width:150px" id="res-kind">
                 {% for k, v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
             </select>
-            <input class="form-control form-control-sm" style="max-width:150px" id="res-unit" value="משרה" title="יחידה: משרה = אדם במשרה מלאה">
+            <input class="form-control form-control-sm" style="max-width:150px" id="res-unit" value="{{ percent_unit }}" title="יחידה: אחוז משרה — 100 = אדם אחד במשרה מלאה">
             <button class="btn btn-info btn-sm" id="res-add">➕ הוסף משאב</button>
             <span class="st" id="res-msg"></span>
         </div>
@@ -155,15 +160,23 @@
         });
     });
     const reqMsg = document.getElementById("req-msg");
-    document.querySelectorAll("input.req").forEach(function (inp) {
-        inp.addEventListener("change", async function () {
-            const tr = inp.closest("[data-stage]");
-            status(reqMsg, true, "שומר…");
-            const res = await send({ action: "requirement", type: TYPE, station: STATION, stage: tr.dataset.stage,
-                                     resource_id: +inp.dataset.res, quantity: inp.value });
-            if (res.ok) { inp.dataset.old = inp.value; status(reqMsg, true, "✓ נשמר: " + tr.dataset.stage); }
-            else { inp.value = inp.dataset.old; status(reqMsg, false, res.error || "נכשל"); }
+    async function saveReq(inp) {
+        const tr = inp.closest("[data-stage]");
+        status(reqMsg, true, "שומר…");
+        const res = await send({ action: "requirement", type: TYPE, station: STATION, stage: tr.dataset.stage,
+                                 resource_id: +inp.dataset.res, quantity: inp.value });
+        if (res.ok) { inp.dataset.old = inp.value; tr.querySelector(".need").checked = inp.value !== ""; status(reqMsg, true, "✓ נשמר: " + tr.dataset.stage); }
+        else { inp.value = inp.dataset.old; tr.querySelector(".need").checked = inp.value !== ""; status(reqMsg, false, res.error || "נכשל"); }
+    }
+    document.querySelectorAll("input.need").forEach(function (box) {
+        box.addEventListener("change", function () {
+            const inp = box.closest("[data-stage]").querySelector("input.req");
+            inp.value = box.checked ? (inp.value || box.dataset.default) : "";
+            saveReq(inp);
         });
+    });
+    document.querySelectorAll("input.req").forEach(function (inp) {
+        inp.addEventListener("change", async function () { saveReq(inp); });
     });
     const add = document.getElementById("res-add");
     if (add) add.addEventListener("click", async function () {

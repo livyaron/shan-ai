@@ -171,7 +171,7 @@
     const RES = {{ resources|tojson }}, SAVED = {{ saved|tojson }}, URL = "/dashboard/projects/load/scenario";
     const PALETTE = ["#3987e5", "#d95926", "#199e70", "#c9a227", "#8b5cf6", "#e55b8a", "#4cc9f0", "#9ca3af", "#f97316", "#22c55e", "#eab308", "#a78bfa", "#14b8a6"];
     const HINTS = { sector: 'מספר פרויקטים בכל מגזר. "עבודה אזרחית והרכבות" נספר גם בפיקוח וגם בביצוע — אין לחבר בין הקווים.',
-                    stage: "מספר פרויקטים בכל שלב.", resource: "סכום הכמות הנדרשת מכל משאב (לפי הנחות היסוד). בלי משאבים מוגדרים — ריק." };
+                    stage: "מספר פרויקטים בכל שלב.", resource: "כמה מכל משאב נדרש בכל חודש — באחוז משרה מוצג כמספר אנשים במשרה מלאה (250% = 2.5 אנשים). בלי משאבים מוגדרים — ריק." };
     const MOTION = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("chart"), tip = document.getElementById("tip");
     let view = "sector", scen = null, hidden = new Set(), changes = [], lastDiff = null;

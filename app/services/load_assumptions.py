@@ -42,6 +42,16 @@ ALL = ""                                   # station "" = every station of the t
 TYPES = lpl.TYPE_LABELS
 STATIONS = pv.STATION_LABELS
 KINDS = {"internal": "עובד פנימי", "contractor": "קבלן", "equipment": "ציוד"}
+# A role is entered as a percent of one full-time position (user 2026-11-28):
+# 100 = one person for the whole stage, 50 = half their time. The load engine
+# turns it into people (÷100). Other units are summed as entered.
+PERCENT_UNIT = "אחוז משרה"
+DEFAULT_PERCENT = 100
+
+
+def people(quantity: float, unit: str | None) -> float:
+    """A requirement in the load's unit: percent of a position → people. Pure."""
+    return quantity / 100 if unit == PERCENT_UNIT else quantity
 SOURCES = {"manual": "ידני", "manual_type": "ידני — לכל התחנות", "computed": "מחושב",
            "computed_type": "מחושב — לכל התחנות", "computed_all": "מחושב — כל סוגי הפרויקט", "missing": "חסר"}
 
@@ -218,7 +228,7 @@ async def add_resource(session, by: str, name: str, kind: str, unit: str) -> str
         return "סוג משאב לא מוכר"
     if (await session.execute(select(LoadResource).where(LoadResource.name == name))).scalar_one_or_none():
         return "משאב בשם הזה כבר קיים"
-    session.add(LoadResource(name=name, kind=kind, unit=" ".join((unit or "משרה").split()) or "משרה"))
+    session.add(LoadResource(name=name, kind=kind, unit=" ".join((unit or PERCENT_UNIT).split()) or PERCENT_UNIT))
     _log(session, "resource", {"name": name}, None, {"kind": kind, "unit": unit}, by)
     return None
 
@@ -264,7 +274,7 @@ async def apply(session, user, body: dict[str, Any]) -> dict[str, Any]:
                                  _num(body.get("months")), body.get("note"))
     elif action == "resource":
         err = await add_resource(session, by, str(body.get("name") or ""), str(body.get("kind") or "internal"),
-                                 str(body.get("unit") or "משרה"))
+                                 str(body.get("unit") or PERCENT_UNIT))
     elif action == "requirement":
         err = await set_requirement(session, by, str(body.get("type")), station, str(body.get("stage")),
                                     int(body["resource_id"]), _num(body.get("quantity")))
