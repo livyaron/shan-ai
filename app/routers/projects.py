@@ -610,6 +610,53 @@ async def data_check_action(
         return JSONResponse({"ok": False, "error": "בקשה לא תקינה"}, status_code=400)
 
 
+@router.get("/load/assumptions", response_class=HTMLResponse)
+async def load_assumptions_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: stage durations (computed + manual) and resources per stage (load_assumptions)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import load_assumptions as la
+    ptype = request.query_params.get("type") or next(iter(la.TYPES))
+    station = request.query_params.get("station") or la.ALL
+    if ptype not in la.TYPES:
+        ptype = next(iter(la.TYPES))
+    if station != la.ALL and station not in la.STATIONS:
+        station = la.ALL
+    data = await la.load(session)
+    comp = la.computed(data["frames"], la.project_class(data["frames"], data["links"]))
+    return templates.TemplateResponse("load_assumptions.html", {
+        "request": request, "current_user": current_user, "ptype": ptype, "station": station,
+        "types": la.TYPES, "stations": la.STATIONS, "kinds": la.KINDS, "sources": la.SOURCES,
+        "rows": la.table(ptype, station, data["manual"], comp, data["requirements"]),
+        "resources": [r for r in data["resources"] if r.is_active], "min_n": la.MIN_N,
+        "coverage": la.coverage(data["manual"], comp),
+    })
+
+
+@router.post("/load/assumptions/action")
+async def load_assumptions_action(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: one assumptions change (JSON in, {ok, error?} out)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    if not (request.headers.get("content-type") or "").startswith("application/json"):
+        raise HTTPException(status_code=415)
+    from app.services import load_assumptions as la
+    try:
+        body = await request.json()
+        return JSONResponse(await la.apply(session, current_user, body if isinstance(body, dict) else {}))
+    except (KeyError, ValueError, TypeError):
+        await session.rollback()
+        return JSONResponse({"ok": False, "error": "בקשה לא תקינה"}, status_code=400)
+
+
 @router.get("/patterns")
 async def project_patterns(
     session: AsyncSession = Depends(get_db_session),

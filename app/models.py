@@ -978,3 +978,64 @@ class PendingDecision(Base):
     processed_at    = Column(DateTime, nullable=True)
 
     user = relationship("User")
+
+
+# ── Load analysis — assumptions (load_assumptions.py is the only reader/writer) ──
+# Keys are the lessons module's codes: project_type (lessons_project_link.TYPE_LABELS),
+# station_type (project_visual.STATION_LABELS; "" = every station of that type),
+# stage (stage_sectors.STAGE_ORDER / ENERGY_STORAGE).
+
+class LoadDuration(Base):
+    """A person's stage duration for one project type (× station type)."""
+    __tablename__ = "load_durations"
+    __table_args__ = (UniqueConstraint("project_type", "station_type", "stage"),)
+
+    id           = Column(Integer, primary_key=True)
+    project_type = Column(String(32), nullable=False)
+    station_type = Column(String(32), nullable=False, default="")
+    stage        = Column(String(100), nullable=False)
+    manual_days  = Column(Integer, nullable=True)
+    note         = Column(Text, nullable=True)
+    updated_by   = Column(String(255), nullable=True)
+    updated_at   = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LoadResource(Base):
+    """A resource a stage needs: a role, a contractor kind or equipment."""
+    __tablename__ = "load_resources"
+
+    id         = Column(Integer, primary_key=True)
+    name       = Column(String(120), unique=True, nullable=False)
+    kind       = Column(String(16), nullable=False, default="internal")   # internal | contractor | equipment
+    unit       = Column(String(32), nullable=False, default="משרה")
+    is_active  = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LoadRequirement(Base):
+    """How much of one resource one project needs while in one stage."""
+    __tablename__ = "load_requirements"
+    __table_args__ = (UniqueConstraint("project_type", "station_type", "stage", "resource_id"),)
+
+    id           = Column(Integer, primary_key=True)
+    project_type = Column(String(32), nullable=False)
+    station_type = Column(String(32), nullable=False, default="")
+    stage        = Column(String(100), nullable=False)
+    resource_id  = Column(Integer, ForeignKey("load_resources.id", ondelete="CASCADE"), nullable=False, index=True)
+    quantity     = Column(Float, nullable=False)
+    updated_by   = Column(String(255), nullable=True)
+    updated_at   = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LoadAssumptionChange(Base):
+    """Every change to an assumption — so a load curve that moved can be told
+    apart from an assumption someone edited (the "versions" of the assumptions)."""
+    __tablename__ = "load_assumption_changes"
+
+    id         = Column(Integer, primary_key=True)
+    entity     = Column(String(16), nullable=False)        # duration | requirement | resource
+    key        = Column(JSON, nullable=False)
+    old_value  = Column(JSON, nullable=True)
+    new_value  = Column(JSON, nullable=True)
+    changed_by = Column(String(255), nullable=True)
+    changed_at = Column(DateTime, default=datetime.utcnow, index=True)

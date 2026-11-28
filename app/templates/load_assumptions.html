@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — הנחות יסוד לעומסים</title>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-deep: #070b12; --bg-card: #0f1826; --border: #1a2d47; --border-hi: #1e3a5f;
+                --cyan: #00d4ff; --purple: #8b9cf4; --text-1: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
+                --ok: #6ee7b7; --bad: #fca5a5; --warn: #fcd34d; --mono: 'IBM Plex Mono', monospace; --ui: 'Heebo', sans-serif; }
+        body { background: var(--bg-deep); color: var(--text-1); font-family: var(--ui); }
+        .wrap { max-width: 1250px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+        h1 { font-size: 1.4rem; font-weight: 700; color: var(--purple); }
+        h2 { font-size: 1.05rem; font-weight: 600; color: var(--cyan); }
+        .sub { color: var(--text-2); font-size: .88rem; }
+        .card-x { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1.2rem; }
+        .tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin: 1rem 0; }
+        .tabs a { border: 1px solid var(--border-hi); border-radius: 999px; padding: .3rem .9rem; color: var(--text-2); text-decoration: none; font-size: .88rem; }
+        .tabs a.on { background: var(--cyan); color: #04121c; border-color: var(--cyan); font-weight: 600; }
+        .tabs a small { opacity: .75; margin-inline-start: .3rem; }
+        table.t { width: 100%; border-collapse: collapse; font-size: .86rem; }
+        table.t th { color: var(--text-2); font-weight: 500; text-align: right; border-bottom: 1px solid var(--border-hi); padding: .4rem .4rem; white-space: nowrap; }
+        table.t td { border-bottom: 1px solid var(--border); padding: .3rem .4rem; vertical-align: middle; }
+        input.form-control, select.form-select { background-color: #0b1320; color: var(--text-1); border-color: var(--border-hi); font-size: .84rem; }
+        input.m { width: 5.2rem; display: inline-block; } input.q { width: 4.4rem; } input.note { min-width: 9rem; }
+        .n { font-family: var(--mono); } .hint { color: var(--text-3); font-size: .76rem; }
+        .eff { font-weight: 600; } .src-missing { color: var(--bad); } .src-manual, .src-manual_type { color: var(--ok); }
+        .src-computed, .src-computed_type, .src-computed_all { color: var(--warn); }
+        .st { font-size: .78rem; } .st.ok { color: var(--ok); } .st.err { color: var(--bad); }
+    </style>
+</head>
+<body>
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1>📐 הנחות יסוד — משך שלבים ומשאבים</h1>
+            <div class="sub">הבסיס לגרף העומסים ולתרחישי "מה אם". משך בחודשים. כל שינוי נשמר עם שם ותאריך.</div>
+        </div>
+        <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
+    </div>
+
+    <div class="tabs">
+        {% for k, v in types.items() %}
+        <a href="?type={{ k }}&station={{ station }}" class="{% if k == ptype %}on{% endif %}">{{ v }}<small>{{ coverage[k].have }}/{{ coverage[k].total }}</small></a>
+        {% endfor %}
+    </div>
+    <div class="tabs" style="margin-top:-.4rem">
+        <a href="?type={{ ptype }}" class="{% if not station %}on{% endif %}">כל סוגי התחנות</a>
+        {% for k, v in stations.items() %}
+        <a href="?type={{ ptype }}&station={{ k }}" class="{% if k == station %}on{% endif %}">{{ v }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="card-x">
+        <h2>משך שלב — {{ types[ptype] }}{% if station %} · {{ stations[station] }}{% else %} · כל התחנות{% endif %}</h2>
+        <div class="sub mb-2">
+            <b>מחושב</b> = חציון של שלבים שנראו מכניסה ועד יציאה בדוחות השבועיים (n = כמה). פחות מ-{{ min_n }} — לא נכנס לחישוב.
+            ההיסטוריה קצרה (מ-03/2026), ולכן שלבים ארוכים יוצאים קצרים מדי — "לפחות" מראה את הפרויקט שתקוע הכי הרבה זמן.
+            <b>בשימוש</b> = מה שהמנוע ייקח: ידני קודם, אחר כך מחושב{% if station %}, ואם אין לסוג התחנה — הערך של כל התחנות{% endif %}.
+        </div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th>שלב</th><th>מגזר</th><th>מחושב (חודשים)</th><th>ידני (חודשים)</th><th>הערה</th><th>בשימוש</th><th></th></tr>
+            {% for r in rows %}
+            <tr data-stage="{{ r.stage }}">
+                <td>{{ r.stage }}</td>
+                <td class="hint">{{ r.sectors|join(' · ') or '—' }}</td>
+                <td>{% if r.computed_months is not none %}<span class="n">{{ r.computed_months }}</span> <span class="hint">n={{ r.n }}</span>{% else %}<span class="hint">n={{ r.n }}</span>{% endif %}
+                    {% if r.open_max_months is not none %}<div class="hint">{{ r.open }} עדיין בשלב · לפחות {{ r.open_max_months }}</div>{% endif %}</td>
+                <td><input class="form-control form-control-sm m n dur" type="number" step="0.5" min="0" max="120" value="{{ r.manual_months if r.manual_months is not none else '' }}"></td>
+                <td><input class="form-control form-control-sm note" type="text" value="{{ r.note or '' }}" placeholder="למה"></td>
+                <td><span class="eff n">{{ r.effective_months if r.effective_months is not none else '—' }}</span>
+                    <div class="hint src-{{ r.source }}">{{ sources[r.source] }}{% if r.source_n %} · n={{ r.source_n }}{% endif %}</div></td>
+                <td><button class="btn btn-outline-info btn-sm save-dur">שמור</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table></div>
+        <div class="hint mt-2">שדה ידני ריק + שמור = מחיקת הערך הידני (חוזרים למחושב).</div>
+    </div>
+
+    <div class="card-x">
+        <h2>משאבים נדרשים בכל שלב — {{ types[ptype] }}{% if station %} · {{ stations[station] }}{% endif %}</h2>
+        <div class="sub mb-2">כמות = כמה מהמשאב פרויקט אחד צריך בזמן שהוא בשלב (למשל 0.3 משרת מנה"פ, 1 משגיח). שדה ריק = לא נדרש.</div>
+        {% if resources %}
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th>שלב</th>{% for res in resources %}<th>{{ res.name }} <span class="hint">({{ res.unit }})</span></th>{% endfor %}</tr>
+            {% for r in rows %}
+            <tr data-stage="{{ r.stage }}">
+                <td>{{ r.stage }}</td>
+                {% for res in resources %}
+                <td><input class="form-control form-control-sm q n req" type="number" step="0.1" min="0" data-res="{{ res.id }}"
+                           value="{{ r.requirements.get(res.id, '') }}" data-old="{{ r.requirements.get(res.id, '') }}"></td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </table></div>
+        <div class="hint mt-2">כל שדה נשמר כשיוצאים ממנו. <span class="st" id="req-msg"></span></div>
+        {% else %}
+        <div class="hint">עוד אין משאבים. הוסף את הראשון למטה.</div>
+        {% endif %}
+        <hr style="border-color:var(--border)">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <input class="form-control form-control-sm" style="max-width:220px" id="res-name" placeholder="שם משאב (למשל משגיח)">
+            <select class="form-select form-select-sm" style="max-width:150px" id="res-kind">
+                {% for k, v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+            </select>
+            <input class="form-control form-control-sm" style="max-width:120px" id="res-unit" value="משרה">
+            <button class="btn btn-info btn-sm" id="res-add">➕ הוסף משאב</button>
+            <span class="st" id="res-msg"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const URL_ACTION = "/dashboard/projects/load/assumptions/action";
+    const TYPE = {{ ptype|tojson }}, STATION = {{ station|tojson }};
+    function status(el, ok, text) { if (!el) return; el.textContent = text; el.className = "st " + (ok ? "ok" : "err"); }
+    async function send(body) {
+        try {
+            const r = await fetch(URL_ACTION, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify(body), credentials: "same-origin" });
+            return await r.json();
+        } catch (e) { return { ok: false, error: "אין חיבור לשרת" }; }
+    }
+    document.querySelectorAll("button.save-dur").forEach(function (b) {
+        b.addEventListener("click", async function () {
+            const tr = b.closest("tr"), st = tr.querySelector(".st");
+            b.disabled = true; status(st, true, "שומר…");
+            const res = await send({ action: "duration", type: TYPE, station: STATION, stage: tr.dataset.stage,
+                                     months: tr.querySelector(".dur").value, note: tr.querySelector(".note").value });
+            b.disabled = false;
+            if (res.ok) { status(st, true, "✓ נשמר"); setTimeout(function () { location.reload(); }, 600); }
+            else status(st, false, res.error || "נכשל");
+        });
+    });
+    const reqMsg = document.getElementById("req-msg");
+    document.querySelectorAll("input.req").forEach(function (inp) {
+        inp.addEventListener("change", async function () {
+            const tr = inp.closest("tr");
+            status(reqMsg, true, "שומר…");
+            const res = await send({ action: "requirement", type: TYPE, station: STATION, stage: tr.dataset.stage,
+                                     resource_id: +inp.dataset.res, quantity: inp.value });
+            if (res.ok) { inp.dataset.old = inp.value; status(reqMsg, true, "✓ נשמר: " + tr.dataset.stage); }
+            else { inp.value = inp.dataset.old; status(reqMsg, false, res.error || "נכשל"); }
+        });
+    });
+    const add = document.getElementById("res-add");
+    if (add) add.addEventListener("click", async function () {
+        const msg = document.getElementById("res-msg");
+        add.disabled = true;
+        const res = await send({ action: "resource", name: document.getElementById("res-name").value,
+                                 kind: document.getElementById("res-kind").value, unit: document.getElementById("res-unit").value });
+        add.disabled = false;
+        if (res.ok) { status(msg, true, "✓ נוסף"); setTimeout(function () { location.reload(); }, 500); }
+        else status(msg, false, res.error || "נכשל");
+    });
+})();
+</script>
+</body>
+</html>
