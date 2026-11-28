@@ -702,6 +702,7 @@ async def load_scenario(
         return JSONResponse({"ok": True, "saved": True})
     baseline, scenario = le.run(base), le.run(base, changes)
     return JSONResponse({"ok": True, "series": scenario["series"], "diff": le.diff(baseline, scenario),
+                         "targets": scenario["targets"],
                          "flagged": scenario["flagged"], "unplaced": scenario["unplaced"], "placed": scenario["placed"]})
 
 
