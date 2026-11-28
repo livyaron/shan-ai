@@ -49,6 +49,7 @@ def test_past_target_is_placed_forward():
 def test_reasons_never_guess():
     assert le.place(_p(fc=None), AS_OF, dur)["reason"] == "no_target"
     assert le.place(_p(stage=""), AS_OF, dur)["reason"] == "stage_unknown"
+    assert le.place(_p(ptype=None), AS_OF, dur)["reason"] == "no_type"
     miss = le.place(_p(stage="תכנון"), AS_OF, dur)
     assert miss["reason"] == "missing_duration" and "תכנון" in miss["missing"]
 
