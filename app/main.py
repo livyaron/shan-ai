@@ -655,6 +655,9 @@ async def startup():
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)
+            from app.services import load_baseline               # what the planned load page can stand on
+            async with async_session_maker() as session:
+                await load_baseline.snapshot(session)
             # the summary cards: which of the file's formulas could be re-run (a card
             # whose formula could not opens no project list) — labels and formulas only
             import json as _json
