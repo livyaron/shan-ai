@@ -144,3 +144,14 @@ def test_actual_months_carry_the_last_report_and_never_invent_zero(monkeypatch):
                 "req": {}, "actual": act})
     stage = r["series"]["stage"]
     assert stage["תכנון"][:3] == [None, None, 1] and stage["בדיקות"][5] == 1 and stage["בדיקות"][6] == 0
+
+
+def test_energization_dates_per_month(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    base = _base([_p("A"), _p("B", fc=date(2027, 12, 15)), _p("C", stage="טופס 4")])
+    t = le.run(base)["targets"]
+    i = base["months"].index(date(2027, 12, 1))
+    assert t["counts"][i] == 2 and t["names"][str(i)] == ["A", "B"]
+    assert t["counts"][0] is None                                     # before the report month: no model
+    d = le.run(le.run.__globals__["copy"].deepcopy(base), [{"identifier": "A", "kind": "delay", "months": 2}])["targets"]
+    assert d["counts"][i] == 1 and d["counts"][base["months"].index(date(2028, 3, 1))] == 1

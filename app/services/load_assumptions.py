@@ -53,7 +53,16 @@ def people(quantity: float, unit: str | None) -> float:
     """A requirement in the load's unit: percent of a position → people. Pure."""
     return quantity / 100 if unit == PERCENT_UNIT else quantity
 SOURCES = {"manual": "ידני", "manual_type": "ידני — לכל התחנות", "computed": "מחושב",
-           "computed_type": "מחושב — לכל התחנות", "computed_all": "מחושב — כל סוגי הפרויקט", "missing": "חסר"}
+           "computed_type": "מחושב — לכל התחנות", "computed_all": "מחושב — כל סוגי הפרויקט",
+           "default": "ברירת מחדל", "missing": "חסר"}
+# The last link of the chain (user 2026-11-28: "make assumptions for missing
+# stage lengths so the graph will not be empty"). Months, per stage, for every
+# type — a starting point to overwrite on this page, shown as "ברירת מחדל".
+DEFAULT_MONTHS: dict[str, float] = {
+    "הקפאת תכולה": 3, "הקפאת תצורה": 3, "תכנון": 12, "קבלת היתר": 12, "בחירת קבלן": 6,
+    "לקראת ביצוע": 3, "עבודה אזרחית": 12, "עבודה אזרחית והרכבות": 15, "הרכבה חשמלית": 6,
+    "הרכבה חשמלית ובדיקות": 6, "בדיקות": 3, "טופס 4": 3, ss.ENERGY_STORAGE: 18,
+}
 
 
 def stages_for(project_type: str) -> tuple[str, ...]:
@@ -142,6 +151,8 @@ def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) ->
         c = comp.get(key)
         if c and c["n"] >= MIN_N and c["median_days"] is not None:
             return {"days": c["median_days"], "source": source, "n": c["n"]}
+    if stage in DEFAULT_MONTHS:
+        return {"days": round(DEFAULT_MONTHS[stage] * MONTH_DAYS), "source": "default", "n": None}
     return {"days": None, "source": "missing", "n": None}
 
 
@@ -177,7 +188,8 @@ def coverage(manual: dict, comp: dict) -> dict[str, dict[str, int]]:
     out = {}
     for ptype in TYPES:
         st = stages_for(ptype)
-        have = sum(1 for s in st if effective(ptype, ALL, s, manual, comp)["days"] is not None)
+        # "have" = a duration someone or the history gave — a default does not count
+        have = sum(1 for s in st if effective(ptype, ALL, s, manual, comp)["source"] not in ("default", "missing"))
         out[ptype] = {"have": have, "total": len(st)}
     return out
 

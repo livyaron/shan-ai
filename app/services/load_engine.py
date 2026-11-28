@@ -325,10 +325,35 @@ def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> di
                             "fc": p["fc"].isoformat() if p.get("fc") else None,
                             "forward": pl["forward"].isoformat() if pl.get("forward") else None})
     s = series(projects, placed, base["months"], as_of, base["actual"], base["req"])
+    defaulted = sum(1 for p in projects if p["identifier"] in placed and any(
+        la.effective(p.get("ptype"), p.get("station") or la.ALL, st, base["manual"], base["computed"])["source"] == "default"
+        for st, _, _ in placed[p["identifier"]]["windows"]))
     late = sorted((f for f in flagged if "late_vs_target" in f["flags"]), key=lambda f: -(f["late_days"] or 0))
+    names = {p["identifier"]: p["name"] for p in projects}
     return {"series": s, "placed": len(placed), "unplaced": unplaced, "flagged": flagged, "late": late,
             "past_due_n": sum(1 for f in flagged if "past_due" in f["flags"]),
+            "targets": energizations(placed, base["months"], as_of, names), "defaulted": defaulted,
             "windows": {k: [(st, a.isoformat(), b.isoformat()) for st, a, b in v["windows"]] for k, v in placed.items()}}
+
+
+def energizations(placed: dict[str, dict], months: list[date], as_of: date,
+                  names: dict[str, str]) -> dict[str, Any]:
+    """Per month from the report month: how many projects reach energization —
+    the end of the stage that energizes (the target, or the forward date when
+    the target is past) — and which. Pure."""
+    first = _month_start(as_of)
+    index = {m: i for i, m in enumerate(months)}
+    counts = [None if m < first else 0 for m in months]
+    who: dict[int, list[str]] = defaultdict(list)
+    for ident, pl in placed.items():
+        ends = [b for s, _, b in pl["windows"] if _energizes(s)]
+        if not ends:
+            continue
+        i = index.get(_month_start(ends[-1]))
+        if i is not None and counts[i] is not None:
+            counts[i] += 1
+            who[i].append(names.get(ident, ident))
+    return {"counts": counts, "names": {str(i): sorted(v) for i, v in who.items()}}
 
 
 def diff(baseline: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:

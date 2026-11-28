@@ -59,12 +59,14 @@ def test_effective_chain():
     assert la.effective("expansion", "open", "בחירת קבלן", man, COMP) == {"days": 120, "source": "manual_type", "n": None}
     own = {**man, ("expansion", "open", "בחירת קבלן"): SimpleNamespace(manual_days=90)}
     assert la.effective("expansion", "open", "בחירת קבלן", own, COMP)["days"] == 90
-    assert la.effective("new_build", la.ALL, "תכנון", {}, COMP)["source"] == "missing"   # never a guess
+    d = la.effective("new_build", la.ALL, "תכנון", {}, COMP)                          # last link: the default
+    assert d["source"] == "default" and d["days"] == round(12 * la.MONTH_DAYS)
+    assert la.effective("new_build", la.ALL, "שלב בלי ברירת מחדל", {}, COMP)["source"] == "missing"
 
 
 def test_table_rows_and_coverage():
     rows = la.table("energy_storage", la.ALL, {}, COMP, [])
-    assert rows[0]["stage"] == "הסכם- אגירת אנרגיה" and rows[0]["source"] == "missing"
+    assert rows[0]["stage"] == "הסכם- אגירת אנרגיה" and rows[0]["source"] == "default"
     req = [SimpleNamespace(project_type="expansion", station_type="", stage="תכנון", resource_id=3, quantity=0.5)]
     r = next(x for x in la.table("expansion", la.ALL, {}, COMP, req) if x["stage"] == "תכנון")
     assert r["requirements"] == {3: 0.5}
