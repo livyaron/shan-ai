@@ -170,3 +170,23 @@ def test_unstaged_projects_are_counted_apart_not_as_a_sector(monkeypatch):
     r = le.run(base)
     assert r["series"]["unstaged"][le.UNSTAGED][0] == 1
     assert "ללא סטטוס" not in r["series"]["sector"] and "" not in r["series"]["stage"]
+
+
+def test_default_is_scaled_current_stage_from_today_to_fc(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    assert le.DEFAULT_METHOD == "scaled"
+    base = _base([_p(stage="עבודה אזרחית", fc=date(2027, 3, 31))])
+    w = le.run(base)["windows"]["P-1"]
+    assert w[0][0] == "עבודה אזרחית" and w[0][1] == AS_OF.isoformat()      # every stage walked, from today
+    assert next(b for s, a, b in w if s == "בדיקות") in ("2027-03-30", "2027-03-31", "2027-04-01")
+
+
+def test_fc_by_month_counts_the_files_dates():
+    ps = [_p("A", fc=date(2027, 1, 15)), _p("B", fc=date(2027, 1, 20), ptype="new_build"),
+          _p("C", fc=date(2026, 1, 1)), _p("D", fc=None), _p("E", fc=date(2031, 1, 1))]
+    for p, n in zip(ps, "ABCDE"):
+        p["name"] = n
+    r = le.fc_by_month(ps, AS_OF)
+    i = r["months"].index("2027-01-01")
+    assert r["by_type"]["expansion"][i] == 1 and r["by_type"]["new_build"][i] == 1
+    assert r["names"][str(i)] == ["A", "B"] and (r["past"], r["none"], r["beyond"]) == (1, 1, 1)

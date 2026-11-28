@@ -135,6 +135,9 @@ def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, A
 # ---------------------------------------------------------------- placement
 
 METHODS = ("standard", "scaled", "forward")
+# user decision 2026-11-28 (audit, alternative B): FC is the anchor and every
+# stage left is walked — stretched or compressed by one ratio to fit today → FC
+DEFAULT_METHOD = "scaled"
 
 
 def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict[str, Any]:
@@ -347,7 +350,7 @@ def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> di
 
     placed, unplaced, flagged = {}, [], []
     for p in projects:
-        pl = place(p, as_of, dur, base.get("method", "standard"))
+        pl = place(p, as_of, dur, base.get("method", DEFAULT_METHOD))
         if pl["reason"]:
             unplaced.append({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
                              "reason": pl["reason"], "missing": pl.get("missing", [])})
@@ -371,6 +374,39 @@ def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> di
             "past_due_n": sum(1 for f in flagged if "past_due" in f["flags"]),
             "targets": energizations(placed, base["months"], as_of, names), "defaulted": defaulted,
             "windows": {k: [(st, a.isoformat(), b.isoformat()) for st, a, b in v["windows"]] for k, v in placed.items()}}
+
+
+FC_MONTHS = 36
+
+
+def fc_by_month(projects: list[dict[str, Any]], as_of: date, n: int = FC_MONTHS) -> dict[str, Any]:
+    """Every live project's forecast date (FC) by month, from the report month
+    for `n` months, by project type — the file's own dates, no model. An FC
+    already past is counted apart, a project with none too. Pure."""
+    start = _month_start(as_of)
+    months = [add_months(start, i) for i in range(n)]
+    index = {m: i for i, m in enumerate(months)}
+    by_type: dict[str, list[int]] = defaultdict(lambda: [0] * n)
+    names: dict[str, list[str]] = defaultdict(list)
+    past, past_names, beyond, none = 0, [], 0, 0
+    for p in projects:
+        fc = p.get("fc")
+        if fc is None:
+            none += 1
+            continue
+        if fc < as_of:
+            past += 1
+            past_names.append(p["name"])
+            continue
+        i = index.get(_month_start(fc))
+        if i is None:
+            beyond += 1
+            continue
+        by_type[p.get("ptype") or "none"][i] += 1
+        names[str(i)].append(p["name"])
+    return {"months": [m.isoformat() for m in months], "by_type": dict(by_type),
+            "names": {k: sorted(v) for k, v in names.items()},
+            "past": past, "past_names": sorted(past_names), "beyond": beyond, "none": none}
 
 
 def energizations(placed: dict[str, dict], months: list[date], as_of: date,
