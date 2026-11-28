@@ -623,6 +623,7 @@ async def load_page(
         raise HTTPException(status_code=403)
     from app.models import LoadScenario
     from app.services import load_assumptions as la
+    from app.services import lessons_project_link as lpl
     from app.services import load_engine as le
     base = await le.snapshot(session)
     result = le.run(base) if base["as_of"] else None
@@ -638,6 +639,8 @@ async def load_page(
         "reasons": le.REASONS, "saved": [{"id": s.id, "name": s.name, "as_of": s.as_of.isoformat() if s.as_of else None,
                                           "changes": s.changes, "by": s.created_by} for s in saved],
         "types": la.TYPES, "total": len(base["projects"]),
+        "fc_months": le.fc_by_month(base["projects"], base["as_of"]) if base["as_of"] else None,
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
     })
 
 

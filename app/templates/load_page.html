@@ -22,6 +22,8 @@
              background: linear-gradient(135deg, #fff, #9dc8f7 50%, var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
         h2 { font-size: 1.02rem; font-weight: 700; color: var(--text-1); margin: 0; }
         .sub { color: var(--text-2); font-size: .88rem; }
+        .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .78rem; color: var(--text-2); margin: .2rem 0 .4rem; }
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
         .hint { color: var(--text-3); font-size: .78rem; }
         .n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
         .card-x { background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 40%), var(--bg-card);
@@ -141,10 +143,23 @@
         {% if unst %}<div class="hint mt-1">{{ unst|last }} פרויקטים בלי שלב בחודש הדוח לא נספרים באף מגזר — הם ברשימת בדיקת הנתונים.</div>{% endif %}
     </div>
 
+    {% if fc_months %}
+    <div class="card-x">
+        <div class="sec-h">
+            <div><h2>📅 תאריכים מסתמנים (FC) — 36 החודשים הבאים</h2>
+                <div class="hint">תאריך הסיום המסתמן של כל פרויקט חי, כפי שמנהל הפרויקט עדכן בקובץ — בלי מודל. צבע = סוג הפרויקט. ריחוף מראה את הפרויקטים, לחיצה פותחת רשימה.</div></div>
+            <div class="hint" id="fc-sum"></div>
+        </div>
+        <div class="legend" id="fc-legend"></div>
+        <svg id="fc-chart" role="img" aria-label="תאריכים מסתמנים לפי חודש"></svg>
+        <div id="fc-list"></div>
+    </div>
+    {% endif %}
+
     <div class="card-x">
         <div class="sec-h">
             <div><h2>⚡ יעדי חשמול לפי חודש</h2>
-                <div class="hint">כמה פרויקטים מגיעים לחשמול בכל חודש — לפי היעד, או לפי ההנחות כשהיעד כבר עבר. לחיצה על עמודה מראה את הפרויקטים.</div></div>
+                <div class="hint">החשמולים בגרף העומסים: ה-FC, ולפרויקט שה-FC שלו כבר עבר — לפי ההנחות. כאן רואים גם את התרחיש. לחיצה על עמודה מראה את הפרויקטים.</div></div>
             <div class="hint" id="t-sum"></div>
         </div>
         <svg id="targets" role="img" aria-label="יעדי חשמול לפי חודש"></svg>
@@ -241,6 +256,7 @@
 <script>
 (function () {
     const MONTHS = {{ months|tojson }}, AS_OF = {{ as_of.isoformat()|tojson }}, BASE = {{ result.series|tojson }};
+    const FCM = {{ fc_months|tojson }}, TYPE_LABEL = {{ type_labels|tojson }};
     const TARGETS = {{ result.targets|tojson }}, RES = {{ resources|tojson }}, SAVED = {{ saved|tojson }};
     const INFO = { placed: {{ result.placed }}, total: {{ total }}, defaulted: {{ result.defaulted }}, late: {{ result.late|length }}, unplaced: {{ result.unplaced|length }} };
     const URL = "/dashboard/projects/load/scenario";
@@ -448,6 +464,50 @@
             });
         });
     }
+    // ---- FC dates by month, stacked by project type (parts of each month's whole)
+    const TYPE_ORDER = ["expansion", "new_build", "maintenance", "mobility", "energy_storage", "none"];
+    const TYPE_COLOR = { expansion: "--s1", new_build: "--s2", maintenance: "--s3", mobility: "--s4", energy_storage: "--s5", none: "--text-3" };
+    function drawFc() {
+        const svg = document.getElementById("fc-chart"); if (!svg || !FCM) return; clear(svg);
+        const types = TYPE_ORDER.filter(function (t) { return FCM.by_type[t]; });
+        const n = FCM.months.length, W = svg.clientWidth || 900, H = 230, pad = { l: 28, r: 6, t: 10, b: 26 };
+        svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+        const tot = FCM.months.map(function (_, i) { return types.reduce(function (s, t) { return s + FCM.by_type[t][i]; }, 0); });
+        const max = Math.max(1, Math.max.apply(null, tot)) * 1.12, bw = (W - pad.l - pad.r) / n;
+        const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
+        [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.12 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = v; });
+        const sum = tot.reduce(function (s, v) { return s + v; }, 0);
+        document.getElementById("fc-sum").textContent = sum + " תאריכים ב-" + n + " חודשים" + (FCM.past ? " · " + FCM.past + " כבר עברו" : "") + (FCM.beyond ? " · " + FCM.beyond + " אחרי" : "") + (FCM.none ? " · " + FCM.none + " בלי FC" : "");
+        const leg = document.getElementById("fc-legend"); clear(leg);
+        types.forEach(function (t) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.background = css(TYPE_COLOR[t]); s.appendChild(document.createTextNode(TYPE_LABEL[t] || t)); });
+        yearMarks(FCM.months).forEach(function (k) { const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year; });
+        const tip = document.getElementById("tip");
+        FCM.months.forEach(function (m, i) {
+            const x0 = W - pad.r - (i + 1) * bw, w = Math.max(1, bw * .72), off = bw * .14;
+            let acc = 0;
+            types.forEach(function (t) {
+                const v = FCM.by_type[t][i]; if (!v) return;
+                const r = el("rect", { x: x0 + off, y: y(acc + v), width: w, height: Math.max(0, y(acc) - y(acc + v) - (acc ? 1 : 0)), fill: css(TYPE_COLOR[t]) }, svg);
+                if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 600, delay: i * 12, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
+                acc += v;
+            });
+            const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
+            hit.addEventListener("mousemove", function (ev) {
+                clear(tip); h("b", "", fm(m) + " · " + tot[i] + " פרויקטים", tip);
+                types.forEach(function (t) { if (FCM.by_type[t][i]) h("div", "hint", (TYPE_LABEL[t] || t) + ": " + FCM.by_type[t][i], tip); });
+                (FCM.names[String(i)] || []).slice(0, 5).forEach(function (s) { h("div", "hint", "• " + s, tip); });
+                const more = (FCM.names[String(i)] || []).length - 5; if (more > 0) h("div", "hint", "ועוד " + more + "…", tip);
+                tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 290) + "px"; tip.style.top = (ev.clientY + 14) + "px";
+            });
+            hit.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+            hit.addEventListener("click", function () {
+                const box = document.getElementById("fc-list"); clear(box);
+                const names = FCM.names[String(i)] || [];
+                h("div", "hint mb-1", fm(m) + " — " + names.length + " פרויקטים", box);
+                names.forEach(function (s) { h("span", "chip-n", s, box); });
+            });
+        });
+    }
     // ---- heat map: one hue, one scale for every row
     const RAMP = [[14, 61, 126], [27, 100, 190], [51, 140, 237], [132, 185, 243], [204, 227, 253]];
     function ramp(t) { t = Math.max(0, Math.min(1, t)) * (RAMP.length - 1); const i = Math.floor(t), f = t - i, a = RAMP[i], b = RAMP[Math.min(i + 1, RAMP.length - 1)];
@@ -473,11 +533,11 @@
             });
         });
     }
-    function redraw() { drawMulti(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
+    function redraw() { drawMulti(); drawFc(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
     document.querySelectorAll("#views button").forEach(function (b) {
         b.addEventListener("click", function () { document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.view; drawMulti(); drawHeat(); renderDiff(); });
     });
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawTargets(); }, 180); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawFc(); drawTargets(); }, 180); });
     // ---- scenario builder
     const msg = document.getElementById("w-msg");
     function status(ok, text) { msg.textContent = text; msg.className = "st " + (ok ? "ok" : "err"); }
