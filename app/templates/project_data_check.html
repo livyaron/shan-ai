@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — בדיקת נתונים</title>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-deep: #070b12; --bg-card: #0f1826; --border: #1a2d47; --border-hi: #1e3a5f;
+                --cyan: #00d4ff; --purple: #8b9cf4; --text-1: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
+                --ok: #6ee7b7; --bad: #fca5a5; --mono: 'IBM Plex Mono', monospace; --ui: 'Heebo', sans-serif; }
+        body { background: var(--bg-deep); color: var(--text-1); font-family: var(--ui); }
+        .wrap { max-width: 1150px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+        h1 { font-size: 1.4rem; font-weight: 700; color: var(--purple); }
+        .sub { color: var(--text-2); font-size: .88rem; }
+        .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin: 1rem 0 1.4rem; }
+        .tile { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem; text-decoration: none; color: inherit; }
+        .tile b { display: block; font-size: 1.5rem; }
+        .tile.zero b { color: var(--ok); }
+        .tile span { color: var(--text-2); font-size: .8rem; }
+        details.card-x { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: .9rem 1.1rem; margin-bottom: 1rem; }
+        details.card-x summary { cursor: pointer; font-weight: 600; color: var(--cyan); font-size: 1.02rem; }
+        .where { color: var(--text-2); font-size: .84rem; margin: .4rem 0 .7rem; }
+        table.t { width: 100%; border-collapse: collapse; font-size: .88rem; }
+        table.t th { color: var(--text-2); font-weight: 500; text-align: right; border-bottom: 1px solid var(--border-hi); padding: .4rem .45rem; }
+        table.t td { border-bottom: 1px solid var(--border); padding: .35rem .45rem; vertical-align: middle; }
+        table.t a { color: var(--text-1); }
+        select.form-select { background-color: #0b1320; color: var(--text-1); border-color: var(--border-hi); font-size: .85rem; max-width: 200px; display: inline-block; }
+        .hint { color: var(--text-3); font-size: .78rem; }
+        .n { font-family: var(--mono); }
+        .bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: .6rem; }
+        tr.done td { opacity: .45; }
+        .st { font-size: .8rem; white-space: nowrap; }
+        .st.ok { color: var(--ok); } .st.err { color: var(--bad); }
+        @media (prefers-reduced-motion: no-preference) { tr { transition: opacity .3s; } }
+    </style>
+</head>
+<body>
+{% include "_navbar.html" %}
+{% set type_label = types %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1>🧪 בדיקת נתונים — בסיס לדף העומסים</h1>
+            <div class="sub">כל פרויקט שחסר לו נתון, ותיקון בלחיצה בלי לצאת מהמסך. נתוני קובץ האב (שם, שלב, סוג) לא נכתבים מכאן.</div>
+        </div>
+        <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
+    </div>
+
+    {% set titles = {
+        "station": "סוג תחנה לא נבחר", "type_unknown": "סוג בקובץ לא מוכר", "type_mismatch": "סוג פרויקט סותר",
+        "missing_type": "חסר סוג — לא במודול", "to_create": "לא נוצר במודול", "bad_link": "קישור לפרויקט לא פעיל",
+        "no_stage": "בלי שלב", "out_of_scope": "ניידות — מחוץ למודול", "closed_active": "פעיל בשלב הסתיים"} %}
+    <div class="tiles">
+        {% for k, t in titles.items() %}
+        <a class="tile {% if counts[k] == 0 %}zero{% endif %}" href="#{{ k }}"><b class="n" data-count="{{ k }}">{{ counts[k] }}</b><span>{{ t }}</span></a>
+        {% endfor %}
+    </div>
+
+    {# ---------- station type ---------- #}
+    <details class="card-x" id="station" {% if counts.station %}open{% endif %}>
+        <summary>סוג תחנה לא נבחר ({{ counts.station }})</summary>
+        <div class="where">בלי סוג תחנה אין פיצול של הנחות היסוד. "הצעה" נקראת משם הפרויקט ומסומנת מראש — שום דבר לא נשמר בלי לחיצה. פרויקטי ניידות לא כאן: התחנה שלהם ניידת מעצם הסוג.</div>
+        <div class="bar">
+            <label class="hint"><input type="checkbox" id="st-all"> סמן הכול</label>
+            <span class="hint">קבע למסומנים:</span>
+            <select class="form-select form-select-sm" id="st-bulk">
+                <option value="">—</option>
+                {% for k, v in stations.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-info btn-sm" id="st-save">💾 שמור מסומנים</button>
+            <span class="st" id="st-msg"></span>
+        </div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th></th><th>פרויקט</th><th>סוג</th><th>מנה"פ</th><th>סוג תחנה</th><th></th></tr>
+            {% for r in found.station %}
+            <tr data-kind="station" data-lp="{{ r.lp_id }}">
+                <td><input type="checkbox" class="st-pick"></td>
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a> <span class="hint n">{{ r.identifier }}</span></td>
+                <td>{{ type_label.get(r.l_type, r.l_type or '—') }}</td>
+                <td class="hint">{{ r.manager or '—' }}</td>
+                <td><select class="form-select form-select-sm st-val">
+                    <option value="">— בחר —</option>
+                    {% for k, v in stations.items() %}<option value="{{ k }}" {% if r.hint == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+                </select>{% if r.hint %} <span class="hint">הצעה לפי השם</span>{% endif %}</td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="station">שמור</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table></div>
+    </details>
+
+    {# ---------- unknown / mismatched type ---------- #}
+    <details class="card-x" id="type_unknown" {% if counts.type_unknown %}open{% endif %}>
+        <summary>סוג בקובץ לא מוכר ({{ counts.type_unknown }})</summary>
+        <div class="where">הסוג שכתוב בקובץ האב לא מתורגם לסוג במודול, ולכן הסנכרון לא מעדכן אותו. בחר את הסוג הנכון במודול. לתיקון קבוע — לתקן גם את העמודה "סוג" בקובץ.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>בקובץ</th><th>במודול</th><th>סוג נכון</th><th></th></tr>
+            {% for r in found.type_unknown %}
+            <tr data-kind="type_unknown" data-lp="{{ r.lp_id }}">
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td>
+                <td>{{ r.file_type }}</td><td>{{ type_label.get(r.l_type, r.l_type or '—') }}</td>
+                <td><select class="form-select form-select-sm ty-val">
+                    {% for k, v in types.items() %}<option value="{{ k }}" {% if r.l_type == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+                </select></td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="lessons_type">שמור</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" id="type_mismatch" {% if counts.type_mismatch %}open{% endif %}>
+        <summary>סוג פרויקט סותר בין הקובץ למודול ({{ counts.type_mismatch }})</summary>
+        <div class="where">הקובץ קובע את סוג הפרויקט. לחיצה מיישרת את המודול לקובץ. אם הקובץ הוא הטועה — תקן בעמודה "סוג" בקובץ האב, ולא כאן.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>בקובץ</th><th>במודול</th><th></th></tr>
+            {% for r in found.type_mismatch %}
+            <tr data-kind="type_mismatch" data-lp="{{ r.lp_id }}" data-type="{{ r.expected }}">
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td>
+                <td>{{ r.file_type }}</td><td>{{ type_label.get(r.l_type, r.l_type or '—') }}</td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="lessons_type">יישר ל{{ type_label.get(r.expected, r.expected) }}</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    {# ---------- not in the lessons module ---------- #}
+    <details class="card-x" id="missing_type" {% if counts.missing_type %}open{% endif %}>
+        <summary>פרויקט בלי סוג בקובץ — לא נוצר במודול ({{ counts.missing_type }})</summary>
+        <div class="where">בחירת סוג שומרת השלמה במודול (הקובץ לא משתנה) ויוצרת את הפרויקט מיד. התיקון הקבוע: למלא את העמודה "סוג" בגיליון "עדכני".</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>שלב</th><th>סוג</th><th></th></tr>
+            {% for r in found.missing_type %}
+            <tr data-kind="missing_type" data-id="{{ r.identifier }}">
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a> <span class="hint n">{{ r.identifier }}</span></td>
+                <td>{{ r.stage or '—' }}</td>
+                <td><select class="form-select form-select-sm ty-val">
+                    <option value="">— בחר —</option>
+                    {% for k, v in file_types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+                </select></td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="complete_type">שמור וצור</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" id="to_create" {% if counts.to_create %}open{% endif %}>
+        <summary>פרויקט פעיל שלא נוצר במודול ({{ counts.to_create }})</summary>
+        <div class="where">אם הוא אמור להיות מקושר לפרויקט לקחים קיים — קשר אותו בלשונית "קישור פרויקטים" במודול. אחרת: צור.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>סוג</th><th>שלב</th><th></th></tr>
+            {% for r in found.to_create %}
+            <tr data-kind="to_create" data-id="{{ r.identifier }}">
+                <td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td>
+                <td>{{ r.file_type }}</td><td>{{ r.stage or '—' }}</td>
+                <td><button class="btn btn-outline-info btn-sm act" data-action="create">צור במודול</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" id="bad_link" {% if counts.bad_link %}open{% endif %}>
+        <summary>פרויקט לקחים מקושר למזהה שאינו פעיל בקובץ ({{ counts.bad_link }})</summary>
+        <div class="where">ניתוק לא מוחק את פרויקט הלקחים ולא את הלקחים שלו — רק את הקישור לקובץ. אפשר לקשר מחדש בלשונית "קישור פרויקטים".</div>
+        <table class="t">
+            <tr><th>פרויקט לקחים</th><th>מזהה בקישור</th><th></th></tr>
+            {% for r in found.bad_link %}
+            <tr data-kind="bad_link" data-lp="{{ r.lp_id }}">
+                <td>{{ r.name }}</td><td class="n">{{ r.identifier }}</td>
+                <td><button class="btn btn-outline-warning btn-sm act" data-action="unlink">נתק</button> <span class="st"></span></td>
+            </tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    {# ---------- fixed in the master file only ---------- #}
+    <details class="card-x" id="no_stage" {% if counts.no_stage %}open{% endif %}>
+        <summary>פרויקט פעיל בלי שלב ({{ counts.no_stage }}) — תיקון בקובץ האב</summary>
+        <div class="where">השלב נקבע רק בקובץ: גיליון "עדכני", עמודה "סטטוס הפרויקט על ציר הזמן". בלי שלב — העומס של הפרויקט לא משויך לאף מגזר. התיקון ייקלט בהעלאה הבאה.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>מזהה</th><th>סוג</th><th>מנה"פ</th></tr>
+            {% for r in found.no_stage %}
+            <tr><td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td><td class="n">{{ r.identifier }}</td>
+                <td>{{ r.file_type or '—' }}</td><td class="hint">{{ r.manager or '—' }}</td></tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" id="closed_active">
+        <summary>פעיל בקובץ בשלב "הסתיים" ({{ counts.closed_active }}) — לידיעה</summary>
+        <div class="where">מנוע הדפוסים לא סופר אותם כפעילים. אם הם גמורים — להוציא אותם מגיליון "עדכני". אין פעולה כאן.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>מזהה</th><th>סוג</th></tr>
+            {% for r in found.closed_active %}
+            <tr><td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td><td class="n">{{ r.identifier }}</td><td>{{ r.file_type or '—' }}</td></tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" id="out_of_scope">
+        <summary>ניידות — לא במודול הלקחים ({{ counts.out_of_scope }}) — לידיעה</summary>
+        <div class="where">החלטה מ-19/10: פרויקטי ניידות לא נכנסים למודול. בדף העומסים התחנה שלהם תיחשב ניידת. אם פרויקט כאן אינו ניידות — תקן את העמודה "סוג" בקובץ.</div>
+        <table class="t">
+            <tr><th>פרויקט</th><th>מזהה</th><th>סוג בקובץ</th></tr>
+            {% for r in found.out_of_scope %}
+            <tr><td><a href="/dashboard/projects/p/{{ r.identifier }}">{{ r.name }}</a></td><td class="n">{{ r.identifier }}</td><td>{{ r.file_type or '—' }}</td></tr>
+            {% endfor %}
+        </table>
+    </details>
+</div>
+
+<script>
+(function () {
+    const URL_ACTION = "/dashboard/projects/data-check/action";
+    function status(el, ok, text) { if (!el) return; el.textContent = text; el.className = "st " + (ok ? "ok" : "err"); }
+    function markDone(tr) {
+        tr.classList.add("done");
+        tr.querySelectorAll("button, select, input").forEach(function (x) { x.disabled = true; });
+        const c = document.querySelector('[data-count="' + tr.dataset.kind + '"]');
+        if (c) { const n = Math.max(0, parseInt(c.textContent, 10) - 1); c.textContent = String(n);
+                 if (n === 0) c.parentElement.classList.add("zero"); }
+    }
+    async function send(body) {
+        try {
+            const r = await fetch(URL_ACTION, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify(body), credentials: "same-origin" });
+            return await r.json();
+        } catch (e) { return { ok: false, error: "אין חיבור לשרת" }; }
+    }
+    function bodyFor(tr, action) {
+        if (action === "station") return { action: action, items: [{ lp_id: +tr.dataset.lp, station: tr.querySelector(".st-val").value }] };
+        if (action === "lessons_type") return { action: action, lp_id: +tr.dataset.lp,
+            project_type: tr.dataset.type || tr.querySelector(".ty-val").value };
+        if (action === "complete_type") return { action: action, identifier: tr.dataset.id, project_type: tr.querySelector(".ty-val").value };
+        if (action === "create") return { action: action, identifier: tr.dataset.id };
+        if (action === "unlink") return { action: action, lp_id: +tr.dataset.lp };
+        return { action: action };
+    }
+    document.querySelectorAll("button.act").forEach(function (b) {
+        b.addEventListener("click", async function () {
+            const tr = b.closest("tr"), st = tr.querySelector(".st"), body = bodyFor(tr, b.dataset.action);
+            if ((body.items && !body.items[0].station) || body.project_type === "") { status(st, false, "לא נבחר ערך"); return; }
+            b.disabled = true; status(st, true, "שומר…");
+            const res = await send(body);
+            if (res.ok) { status(st, true, "✓ נשמר"); markDone(tr); }
+            else { b.disabled = false; status(st, false, res.error || "נכשל"); }
+        });
+    });
+    const all = document.getElementById("st-all"), bulk = document.getElementById("st-bulk");
+    const rows = function () { return Array.from(document.querySelectorAll('tr[data-kind="station"]:not(.done)')); };
+    if (all) all.addEventListener("change", function () { rows().forEach(function (tr) { tr.querySelector(".st-pick").checked = all.checked; }); });
+    if (bulk) bulk.addEventListener("change", function () {
+        if (!bulk.value) return;
+        rows().forEach(function (tr) { if (tr.querySelector(".st-pick").checked) tr.querySelector(".st-val").value = bulk.value; });
+    });
+    const save = document.getElementById("st-save"), msg = document.getElementById("st-msg");
+    if (save) save.addEventListener("click", async function () {
+        const picked = rows().filter(function (tr) { return tr.querySelector(".st-pick").checked; });
+        const ready = picked.filter(function (tr) { return tr.querySelector(".st-val").value; });
+        if (!ready.length) { status(msg, false, picked.length ? "למסומנים לא נבחר סוג תחנה" : "לא סומנו שורות"); return; }
+        save.disabled = true; status(msg, true, "שומר " + ready.length + "…");
+        const res = await send({ action: "station", items: ready.map(function (tr) {
+            return { lp_id: +tr.dataset.lp, station: tr.querySelector(".st-val").value }; }) });
+        save.disabled = false;
+        if (res.ok) { ready.forEach(function (tr) { status(tr.querySelector(".st"), true, "✓ נשמר"); markDone(tr); });
+                      status(msg, true, "✓ נשמרו " + res.done + (picked.length > ready.length ? " · " + (picked.length - ready.length) + " בלי סוג לא נשמרו" : "")); }
+        else status(msg, false, (res.error || "נכשל") + " — שום שורה לא נשמרה");
+    });
+})();
+</script>
+</body>
+</html>

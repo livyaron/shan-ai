@@ -570,6 +570,45 @@ async def insights_access_save(
     return RedirectResponse("/dashboard/projects/insights/access?saved=1", status_code=303)
 
 
+@router.get("/data-check", response_class=HTMLResponse)
+async def data_check_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: every data gap that blocks the load page, by name, fixed in place (data_check)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import data_check as dc
+    from app.services import lessons_project_link as lpl
+    from app.services import project_visual as pv
+    found = dc.issues(*await dc.load_rows(session))
+    return templates.TemplateResponse("project_data_check.html", {
+        "request": request, "current_user": current_user, "found": found, "counts": dc.summary(found),
+        "stations": pv.STATION_LABELS, "types": dc.TYPE_CHOICES, "file_types": lpl.TYPE_LABELS,
+    })
+
+
+@router.post("/data-check/action")
+async def data_check_action(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: one fix from the data-check page (JSON in, {ok, error?, done?} out)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import data_check as dc
+    if not (request.headers.get("content-type") or "").startswith("application/json"):
+        raise HTTPException(status_code=415)      # a cross-site form cannot send JSON without a preflight
+    try:
+        body = await request.json()
+        return JSONResponse(await dc.apply(session, current_user, body if isinstance(body, dict) else {}))
+    except (KeyError, ValueError, TypeError):
+        await session.rollback()
+        return JSONResponse({"ok": False, "error": "בקשה לא תקינה"}, status_code=400)
+
+
 @router.get("/patterns")
 async def project_patterns(
     session: AsyncSession = Depends(get_db_session),
