@@ -1,0 +1,257 @@
+{# ניתוח סיכונים — inside the patterns & risks page (user, 2026-11-28).
+   The chance to meet each project's energization date (fc_feasibility) against
+   how its date moved so far (forecast_reliability). Numbers: server, code only.
+   Needs: risk (fc_chance with history), past ({move_sizes}), type_labels. #}
+{% if risk and risk.portfolio.n %}
+<section class="rk" id="risks" aria-label="ניתוח סיכונים">
+    <div class="rk-head">
+        <div>
+            <h2>🎯 ניתוח סיכונים — האם הפרויקטים יעמדו בתאריך החשמול המסתמן</h2>
+            <div class="rk-lead">העבר: כמה זז תאריך החשמול המסתמן מאז שנמסר לראשונה. העתיד: האם הזמן שנותר מספיק לשלבים שנותרו, לפי הנחות היסוד. כל ריבוע, נקודה ועמודה כאן הוא פרויקט אמיתי — מעבר עם העכבר מראה אותו, לחיצה פותחת אותו. ⤢ מגדיל גרף.</div>
+        </div>
+    </div>
+
+    <div class="rk-row">
+        <div class="rk-card rk-gauge-card" data-zoom-me>
+            <div class="rk-t">צפויים לעמוד בתאריך</div>
+            <svg class="rk-gauge" id="rk-gauge" role="img" aria-label="שיעור הפרויקטים הצפויים לעמוד בתאריך"></svg>
+            <div class="rk-kpis" id="rk-kpis"></div>
+        </div>
+        <div class="rk-card rk-waffle-card" data-zoom-me>
+            <div class="rk-t">כל פרויקט — ריבוע אחד, לפי סבירות העמידה בתאריך</div>
+            <div class="rk-waffle" id="rk-waffle" role="img" aria-label="כל הפרויקטים לפי סבירות"></div>
+            <div class="rk-leg" id="rk-leg"></div>
+            <div class="rk-types" id="rk-types"></div>
+        </div>
+    </div>
+
+    <div class="rk-card" data-zoom-me>
+        <div class="rk-t">עבר מול עתיד — מי כבר נדחה, ומי עוד צפוי להידחות</div>
+        <div class="rk-sub">לרוחב: כמה חודשים זז התאריך עד היום. לגובה: הסיכוי לעמוד בתאריך הנוכחי. גודל הנקודה: העיכוב הצפוי. הפינה שמסומנת בכתום — יציבים עד היום אבל לא צפויים לעמוד — היא הסיכון שהדוחות עוד לא מראים.</div>
+        <div id="rk-scatter"></div>
+        <div class="rk-quads" id="rk-quads"></div>
+    </div>
+
+    <div class="rk-row">
+        <div class="rk-card" data-zoom-me>
+            <div class="rk-t">בעבר: גודל כל דחייה שנרשמה</div>
+            <div id="rk-past"></div>
+        </div>
+        <div class="rk-card" data-zoom-me>
+            <div class="rk-t">קדימה: העיכוב הצפוי מעבר לתאריך</div>
+            <div id="rk-fut"></div>
+        </div>
+    </div>
+
+    <details class="rk-card rk-list">
+        <summary><b>הפרויקטים בסיכון הגבוה ביותר</b> <span class="rk-sub" id="rk-list-n"></span></summary>
+        <div style="overflow-x:auto"><table class="rk-table" id="rk-list"></table></div>
+    </details>
+    <div class="rk-note" id="rk-note"></div>
+</section>
+
+<style>
+    .rk { --red: #ff5b62; --amber: #f2b225; --green: #34c58b; --past: #b0475b; --cy: #38bdf8; margin: 0 0 1.2rem; }
+    .rk h2 { font-size: 1.25rem; font-weight: 800; margin: 0; background: linear-gradient(90deg, #ffb37a, #ff6b6b 50%, #8b9cf4);
+        -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .rk-lead, .rk-sub { color: var(--text-2, #94a3b8); font-size: .85rem; } .rk-lead { margin: .25rem 0 .9rem; max-width: 900px; }
+    .rk-row { display: grid; grid-template-columns: minmax(300px, 1fr) 2fr; gap: 1rem; margin-bottom: 1rem; }
+    .rk-row:last-of-type { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 900px) { .rk-row, .rk-row:last-of-type { grid-template-columns: 1fr; } }
+    .rk-card { position: relative; border-radius: 18px; padding: 1rem 1.1rem; margin-bottom: 1rem; overflow: hidden;
+        background: radial-gradient(600px 220px at 90% -10%, rgba(56,189,248,.10), transparent 60%), linear-gradient(180deg, rgba(14,24,41,.95), rgba(8,14,25,.95));
+        border: 1px solid #1e3a5f; box-shadow: 0 24px 60px -30px rgba(0,0,0,.9); animation: rkIn .9s cubic-bezier(.22,1,.36,1) both; }
+    .rk-row .rk-card { margin-bottom: 0; }
+    .rk-card::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, #38bdf8, #8b9cf4, transparent); opacity: .7; }
+    .rk-t { font-weight: 700; font-size: .95rem; margin-bottom: .4rem; color: #e6edf5; }
+    .rk-gauge { display: block; width: 100%; height: 210px; } .zoom-card .rk-gauge { height: 46vh; } .zoom-card .rk-waffle { grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); }
+    .rk-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .4rem; }
+    .rk-k { border-radius: 12px; padding: .5rem .65rem; background: rgba(5,10,18,.6); border: 1px solid #17293f; }
+    .rk-k b { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 1.45rem; }
+    .rk-k span { color: #94a3b8; font-size: .74rem; }
+    .rk-waffle { display: grid; grid-template-columns: repeat(auto-fill, minmax(17px, 1fr)); gap: 4px; margin: .4rem 0 .6rem; }
+    .rk-waffle i { display: block; aspect-ratio: 1; border-radius: 4px; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+    .rk-waffle i:hover { transform: scale(1.5); z-index: 2; position: relative; box-shadow: 0 0 14px currentColor; }
+    .rk-leg { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .8rem; color: #cbd5e1; }
+    .rk-leg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+    .rk-types { margin-top: .8rem; }
+    .rk-tr { display: grid; grid-template-columns: 110px 1fr 56px; align-items: center; gap: .6rem; font-size: .82rem; margin: .32rem 0; }
+    .rk-tr .trk { height: 12px; border-radius: 6px; background: #0b1320; overflow: hidden; }
+    .rk-tr .trk i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #1f7a57, #34c58b); box-shadow: 0 0 12px rgba(52,197,139,.45);
+        transition: width 1.3s cubic-bezier(.22,1,.36,1); margin-inline-start: auto; }
+    .rk-tr b { font-family: 'IBM Plex Mono', monospace; text-align: end; }
+    .rk svg, .rk-card svg { direction: ltr; } .rk-card svg text { font-family: 'Heebo', sans-serif; }
+    .rk-quads { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin-top: .6rem; }
+    @media (max-width: 900px) { .rk-quads { grid-template-columns: 1fr 1fr; } }
+    .rk-q { border-radius: 12px; padding: .6rem .75rem; background: rgba(5,10,18,.6); border: 1px solid #17293f; border-top: 3px solid var(--q); }
+    .rk-q b { font-family: 'IBM Plex Mono', monospace; font-size: 1.6rem; color: var(--q); display: block; } .rk-q span { font-size: .78rem; color: #cbd5e1; }
+    .rk-table { width: 100%; font-size: .84rem; border-collapse: collapse; margin-top: .6rem; }
+    .rk-table th { color: #94a3b8; font-weight: 500; text-align: start; padding: .35rem .45rem; border-bottom: 1px solid #1e3a5f; }
+    .rk-table td { padding: .35rem .45rem; border-bottom: 1px solid #13223a; } .rk-table td.n { font-family: 'IBM Plex Mono', monospace; }
+    .rk-chip { display: inline-block; padding: .05rem .55rem; border-radius: 9px; font-size: .74rem; font-weight: 700; color: #0b1320; }
+    .rk-list summary { cursor: pointer; } .rk-note { color: #64748b; font-size: .76rem; }
+    .rk-tip { position: fixed; z-index: 3000; display: none; pointer-events: none; background: #0b1320; border: 1px solid #1e3a5f; border-radius: 10px;
+        padding: .45rem .6rem; font-size: .8rem; max-width: 300px; box-shadow: 0 12px 30px rgba(0,0,0,.6); }
+    @keyframes rkIn { from { opacity: 0; transform: perspective(1000px) rotateX(10deg) translateY(24px); } }
+    @media (prefers-reduced-motion: reduce) { .rk-card { animation: none; } .rk-tr .trk i { transition: none; } }
+</style>
+<div class="rk-tip" id="rk-tip"></div>
+<script>
+(function () {
+    'use strict';
+    const R = {{ risk|tojson }}, PAST = {{ (past or {})|tojson }}, TL = {{ (type_labels or {})|tojson }};
+    const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches, NS = 'http://www.w3.org/2000/svg';
+    const COL = { past: '#b0475b', red: '#ff5b62', yellow: '#f2b225', green: '#34c58b' };
+    const LVN = { past: 'התאריך עבר', red: 'לא סביר', yellow: 'בסיכון', green: 'סביר' };
+    const P = R.portfolio, F = R.future, Q = (R.history || {}).quadrants || {}, QL = (R.history || {}).labels || {};
+    const $ = id => document.getElementById(id);
+    function h(tag, cls, text, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+    function s(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+    const il = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—';
+    const url = r => '/dashboard/projects/p/' + encodeURIComponent(r.identifier);
+    function count(node, to, suffix) { suffix = suffix || '';
+        if (!MOTION) { node.textContent = Math.round(to) + suffix; return; }
+        const t0 = performance.now(); (function f(t) { const k = Math.min(1, (t - t0) / 1300), e = 1 - Math.pow(1 - k, 4);
+            node.textContent = Math.round(to * e) + suffix; if (k < 1) requestAnimationFrame(f); })(t0); }
+    const tip = $('rk-tip');
+    function show(ev, lines) { tip.replaceChildren(); lines.forEach((l, i) => h(i ? 'div' : 'b', '', l, tip)); tip.style.display = 'block';
+        tip.style.left = Math.min(ev.clientX + 14, innerWidth - 310) + 'px'; tip.style.top = (ev.clientY + 14) + 'px'; }
+    const hide = () => { tip.style.display = 'none'; };
+    const rowTip = r => [r.name, 'שלב: ' + r.stage, 'תאריך חשמול מסתמן: ' + il(r.fc), 'לפי ההנחות: ' + il(r.forward),
+        'סיכוי: ' + Math.round(r.p * 100) + '%' + (r.past_moved_months != null ? ' · זז בעבר ' + r.past_moved_months + ' ח׳' : '')];
+
+    // ── gauge: share expected to meet, the P10–P90 band, a glow that sweeps in
+    function gauge() {
+        const svg = $('rk-gauge'); if (!svg) return; svg.replaceChildren();
+        const big = !!svg.closest('.zoom-card'), W = 320, H = 210; svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const cx = 160, cy = 168, r = 124, L = Math.PI * r, defs = s('defs', {}, svg);
+        const g = s('linearGradient', { id: 'rkG' + (big ? 'z' : ''), x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+        [['0', '#ff5b62'], ['.45', '#f2b225'], ['1', '#34c58b']].forEach(st => s('stop', { offset: st[0], 'stop-color': st[1] }, g));
+        const gl = s('filter', { id: 'rkGl' + (big ? 'z' : ''), x: '-30%', y: '-30%', width: '160%', height: '160%' }, defs);
+        s('feGaussianBlur', { stdDeviation: 5, result: 'b' }, gl); const m = s('feMerge', {}, gl); s('feMergeNode', { in: 'b' }, m); s('feMergeNode', { in: 'SourceGraphic' }, m);
+        const arc = 'M ' + (cx - r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 0 1 ' + (cx + r) + ' ' + cy;
+        s('path', { d: arc, fill: 'none', stroke: 'rgba(255,255,255,.07)', 'stroke-width': 20, 'stroke-linecap': 'round' }, svg);
+        const f = (P.share || 0) / 100, lo = P.p10 / P.n, hi = P.p90 / P.n;
+        const band = s('path', { d: arc, fill: 'none', stroke: '#8b9cf4', 'stroke-opacity': .35, 'stroke-width': 30,
+            'stroke-dasharray': ((hi - lo) * L).toFixed(1) + ' ' + L.toFixed(1), 'stroke-dashoffset': (-lo * L).toFixed(1) }, svg);
+        const val = s('path', { d: arc, fill: 'none', stroke: 'url(#rkG' + (big ? 'z' : '') + ')', 'stroke-width': 20, 'stroke-linecap': 'round',
+            filter: 'url(#rkGl' + (big ? 'z' : '') + ')', 'stroke-dasharray': L.toFixed(1), 'stroke-dashoffset': L.toFixed(1) }, svg);
+        requestAnimationFrame(() => { val.style.transition = MOTION ? 'stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1)' : 'none'; val.setAttribute('stroke-dashoffset', (L * (1 - f)).toFixed(1)); });
+        const t = s('text', { x: cx, y: cy - 22, 'text-anchor': 'middle', fill: '#fff', 'font-size': 46, 'font-weight': 800, 'font-family': 'IBM Plex Mono' }, svg);
+        count(t, P.share, '%');
+        const sub = s('text', { x: cx, y: cy + 2, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 13 }, svg);
+        sub.textContent = Math.round(P.expected) + ' מתוך ' + P.n + ' · טווח ' + P.p10 + '–' + P.p90;
+        band.addEventListener('mousemove', ev => show(ev, ['טווח סביר (P10–P90)', P.p10 + '–' + P.p90 + ' פרויקטים יעמדו בתאריך']));
+        band.addEventListener('mouseleave', hide);
+        const k = $('rk-kpis'); k.replaceChildren();
+        [['לא סביר שיעמדו', P.by_level.red, COL.red], ['התאריך כבר עבר', P.by_level.past, COL.past],
+         ['צפויים להידחות', F.late, COL.yellow], ['עיכוב צפוי (חציון, ח׳)', F.median_late || 0, '#8b9cf4']].forEach(x => {
+            const d = h('div', 'rk-k', undefined, k), b = h('b', '', '0', d); b.style.color = x[2]; h('span', '', x[0], d); count(b, x[1]); });
+    }
+
+    // ── waffle: every project a square, ordered by level, a wave from the right
+    function waffle() {
+        const box = $('rk-waffle'); if (!box) return; box.replaceChildren();
+        const order = { past: 0, red: 1, yellow: 2, green: 3 };
+        R.rows.slice().sort((a, b) => order[a.level] - order[b.level] || a.p - b.p).forEach((r, i) => {
+            const c = h('i', '', undefined, box); c.style.background = COL[r.level]; c.style.color = COL[r.level];
+            if (MOTION) c.animate([{ transform: 'scale(0) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+                { duration: 500, delay: 100 + i * 7, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' });
+            c.addEventListener('mousemove', ev => show(ev, rowTip(r))); c.addEventListener('mouseleave', hide);
+            c.addEventListener('click', () => { location.href = url(r); });
+        });
+        const leg = $('rk-leg'); leg.replaceChildren();
+        ['past', 'red', 'yellow', 'green'].forEach(k => { const l = h('span', '', undefined, leg), i = h('i', '', undefined, l); i.style.background = COL[k];
+            l.appendChild(document.createTextNode(LVN[k] + ' ' + P.by_level[k])); });
+        const ty = $('rk-types'); ty.replaceChildren();
+        Object.keys(R.by_type || {}).sort((a, b) => R.by_type[b].n - R.by_type[a].n).forEach((k, i) => {
+            const t = R.by_type[k], row = h('div', 'rk-tr', undefined, ty);
+            h('span', '', (TL[k] || k) + ' (' + t.n + ')', row);
+            const bar = h('i', '', undefined, h('div', 'trk', undefined, row)); const b = h('b', '', '0%', row);
+            setTimeout(() => { bar.style.width = t.share + '%'; }, 250 + i * 110); count(b, t.share, '%');
+        });
+    }
+
+    // ── past × future scatter, drawn at the width it gets
+    function scatter() {
+        const box = $('rk-scatter'); if (!box) return; box.replaceChildren();
+        const big = !!box.closest('.zoom-card'), W = Math.max(600, box.clientWidth || 1000), H = big ? Math.round(innerHeight * .62) : 400;
+        const pad = { l: 56, r: 30, t: 20, b: 46 }, svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H }, box);
+        const rows = R.rows.filter(r => r.past_moved_months != null);
+        const xmax = Math.max(12, Math.min(36, Math.ceil(Math.max(0, ...rows.map(r => r.past_moved_months)) / 6) * 6));
+        const X = v => W - pad.r - (Math.max(-3, Math.min(xmax, v)) + 3) / (xmax + 3) * (W - pad.l - pad.r);
+        const Y = p => pad.t + (1 - p) * (H - pad.t - pad.b);
+        const defs = s('defs', {}, svg), gl = s('filter', { id: 'rkDot' + (big ? 'z' : ''), x: '-80%', y: '-80%', width: '260%', height: '260%' }, defs);
+        s('feGaussianBlur', { stdDeviation: 3.2, result: 'b' }, gl); const m = s('feMerge', {}, gl); s('feMergeNode', { in: 'b' }, m); s('feMergeNode', { in: 'SourceGraphic' }, m);
+        const xr = X(1), yl = Y(.33);
+        s('rect', { x: pad.l, y: yl, width: xr - pad.l, height: Y(0) - yl, fill: 'rgba(255,91,98,.10)' }, svg);
+        s('rect', { x: xr, y: yl, width: W - pad.r - xr, height: Y(0) - yl, fill: 'rgba(242,178,37,.12)' }, svg);
+        const lbl = (x, y, t, c, a) => { const e = s('text', { x, y, fill: c, 'font-size': 12.5, 'font-weight': 700, 'text-anchor': a, opacity: .85 }, svg); e.textContent = t; };
+        lbl(W - pad.r - 6, Y(0) - 8, QL.hidden || '', '#f2b225', 'end'); lbl(pad.l + 6, Y(0) - 8, QL.chronic || '', '#ff5b62', 'start');
+        lbl(W - pad.r - 6, pad.t + 14, QL.steady || '', '#34c58b', 'end'); lbl(pad.l + 6, pad.t + 14, QL.recovering || '', '#38bdf8', 'start');
+        [0, .33, .5, 1].forEach(p => { s('line', { x1: pad.l, x2: W - pad.r, y1: Y(p), y2: Y(p), stroke: '#17293f', 'stroke-dasharray': p === .33 ? '6 5' : '' }, svg);
+            const t = s('text', { x: pad.l - 8, y: Y(p) + 4, fill: '#64748b', 'font-size': 12, 'text-anchor': 'end' }, svg); t.textContent = Math.round(p * 100) + '%'; });
+        for (let v = 0; v <= xmax; v += 6) { const t = s('text', { x: X(v), y: H - 24, fill: '#64748b', 'font-size': 12, 'text-anchor': 'middle' }, svg); t.textContent = v + ' ח׳'; }
+        s('line', { x1: xr, x2: xr, y1: pad.t, y2: Y(0), stroke: '#1e3a5f', 'stroke-dasharray': '6 5' }, svg);
+        const ax = s('text', { x: W / 2, y: H - 4, fill: '#94a3b8', 'font-size': 13, 'text-anchor': 'middle' }, svg); ax.textContent = 'כמה זז התאריך עד היום (חודשים) ←';
+        rows.forEach((r, i) => {
+            const jit = ((i * 37) % 13 - 6) * 1.3, rad = 4 + Math.min(10, Math.sqrt(r.future_delay_months || 0) * 1.6);
+            const c = s('circle', { cx: X(r.past_moved_months) + jit, cy: Y(Math.max(.01, r.p)), r: rad, fill: COL[r.level], 'fill-opacity': .78,
+                stroke: '#05080e', 'stroke-width': 1.2, filter: 'url(#rkDot' + (big ? 'z' : '') + ')', style: 'cursor:pointer' }, svg);
+            if (MOTION) { c.style.transformBox = 'fill-box'; c.style.transformOrigin = 'center';
+                c.animate([{ transform: 'translateY(-60px) scale(0)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+                    { duration: 800, delay: 120 + i * 5, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' }); }
+            c.addEventListener('mousemove', ev => { c.setAttribute('stroke', '#fff'); show(ev, rowTip(r).concat(['עיכוב צפוי: ' + r.future_delay_months + ' ח׳'])); });
+            c.addEventListener('mouseleave', () => { c.setAttribute('stroke', '#05080e'); hide(); });
+            c.addEventListener('click', () => { location.href = url(r); });
+        });
+        const q = $('rk-quads'); q.replaceChildren();
+        [['chronic', '#ff5b62'], ['hidden', '#f2b225'], ['recovering', '#38bdf8'], ['steady', '#34c58b']].forEach(x => {
+            const d = h('div', 'rk-q', undefined, q); d.style.setProperty('--q', x[1]); const b = h('b', '', '0', d); h('span', '', QL[x[0]] || x[0], d); count(b, Q[x[0]] || 0); });
+    }
+
+    // ── columns with a glow, past move sizes and future delays on one heat scale
+    function columns(id, data, unit) {
+        const box = $(id); if (!box || !data) return; box.replaceChildren();
+        const big = !!box.closest('.zoom-card'), keys = Object.keys(data), W = Math.max(360, box.clientWidth || 520), H = big ? Math.round(innerHeight * .5) : 240;
+        const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H }, box), pb = 40, pt = 26;
+        const max = Math.max(1, ...keys.map(k => data[k])), bw = W / keys.length, defs = s('defs', {}, svg);
+        keys.forEach((k, i) => {
+            const hue = Math.round(150 - 150 * i / Math.max(1, keys.length - 1)), c1 = 'hsl(' + hue + ',75%,58%)', c2 = 'hsl(' + hue + ',70%,30%)';
+            const gid = id + 'g' + i + (big ? 'z' : ''), gr = s('linearGradient', { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+            s('stop', { offset: '0', 'stop-color': c1 }, gr); s('stop', { offset: '1', 'stop-color': c2 }, gr);
+            const v = data[k], x = W - (i + 1) * bw, hh = (H - pb - pt) * v / max, y = H - pb - hh;
+            const r = s('rect', { x: x + bw * .16, y, width: bw * .68, height: Math.max(0, hh), rx: 8, fill: 'url(#' + gid + ')', style: 'filter: drop-shadow(0 0 10px ' + c1 + '66)' }, svg);
+            if (MOTION) { r.style.transformBox = 'fill-box'; r.style.transformOrigin = 'bottom';
+                r.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 1000, delay: 150 + i * 110, easing: 'cubic-bezier(.34,1.3,.64,1)', fill: 'backwards' }); }
+            const t = s('text', { x: x + bw / 2, y: y - 8, fill: '#fff', 'font-size': 15, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'IBM Plex Mono' }, svg); count(t, v);
+            const l = s('text', { x: x + bw / 2, y: H - 16, fill: '#94a3b8', 'font-size': 12, 'text-anchor': 'middle' }, svg); l.textContent = k;
+            r.addEventListener('mousemove', ev => show(ev, [k, v + ' ' + unit])); r.addEventListener('mouseleave', hide);
+        });
+    }
+
+    function list() {
+        const t = $('rk-list'); t.replaceChildren(); const head = h('tr', '', undefined, t);
+        ['פרויקט', 'שלב', 'תאריך חשמול מסתמן', 'לפי ההנחות', 'דחיות בעבר', 'זז בעבר (ח׳)', 'עיכוב צפוי (ח׳)', 'סיכוי', ''].forEach(x => h('th', '', x, head));
+        const rows = R.rows.filter(r => r.level !== 'green'); $('rk-list-n').textContent = '(' + rows.length + ')';
+        rows.slice(0, 60).forEach(r => { const tr = h('tr', '', undefined, t), a = h('a', '', r.name, h('td', '', undefined, tr)); a.href = url(r);
+            h('td', '', r.stage, tr); h('td', 'n', il(r.fc), tr); h('td', 'n', il(r.forward), tr);
+            h('td', 'n', r.past_postponements ?? '—', tr); h('td', 'n', r.past_moved_months ?? '—', tr); h('td', 'n', r.future_delay_months, tr);
+            h('td', 'n', Math.round(r.p * 100) + '%', tr); const c = h('span', 'rk-chip', LVN[r.level], h('td', '', undefined, tr)); c.style.background = COL[r.level]; });
+        $('rk-note').textContent = 'סיכוי = התפלגות לוג־נורמלית סביב הנחות היסוד (פיזור ' + R.sigma + '): יחס 1 = 50%, 0.8 = 33%, 0.5 = 8%. "נדחה בעבר" = זז במצטבר חודש ומעלה; "לא צפוי לעמוד" = סיכוי מתחת ל-33%.' +
+            (P.defaulted ? ' ' + P.defaulted + ' מתוך ' + P.n + ' נשענים על ברירת מחדל בהנחות היסוד — המספרים ישתפרו ככל שהמשכים יאושרו.' : '');
+    }
+
+    function all() { gauge(); waffle(); scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); }
+    // draw when the section scrolls into view, so the motion is seen
+    const sec = $('risks');
+    if ('IntersectionObserver' in window && MOTION) {
+        const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); all(); } }, { threshold: .08 });
+        io.observe(sec);
+    } else all();
+    list();
+    if (location.hash === '#risks') setTimeout(() => sec.scrollIntoView({ behavior: MOTION ? 'smooth' : 'auto' }), 300);
+    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
+})();
+</script>
+{% endif %}
