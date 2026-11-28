@@ -207,8 +207,8 @@
             const i = Math.max(0, Math.min(MONTHS.length - 1, Math.round((W - pad.r - px) / (W - pad.l - pad.r) * (MONTHS.length - 1))));
             guide.setAttribute("x1", geo.x(i)); guide.setAttribute("x2", geo.x(i)); guide.setAttribute("opacity", .5);
             clear(tip); h("b", "", fm(MONTHS[i]), tip); h("div", "", "מצב קיים: " + (a[i] || 0), tip); h("div", "", "בתרחיש: " + (b[i] || 0), tip);
-            tip.style.display = "block"; const card = svg.parentElement.getBoundingClientRect();
-            tip.style.left = Math.min(ev.clientX - card.left + 12, card.width - 150) + "px"; tip.style.top = (ev.clientY - card.top + 12) + "px";
+            tip.style.display = "block"; const pe = svg.parentElement, card = pe.getBoundingClientRect(), k = card.width / pe.offsetWidth || 1;   // k: the enlarge scale
+            tip.style.left = Math.min((ev.clientX - card.left) / k + 12, pe.offsetWidth - 150) + "px"; tip.style.top = ((ev.clientY - card.top) / k + 12) + "px";
         });
         hover.addEventListener("mouseleave", function () { tip.style.display = "none"; guide.setAttribute("opacity", 0); });
         const yb = document.getElementById("years"); clear(yb);
