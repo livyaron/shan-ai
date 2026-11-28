@@ -155,3 +155,9 @@ def test_energization_dates_per_month(monkeypatch):
     assert t["counts"][0] is None                                     # before the report month: no model
     d = le.run(le.run.__globals__["copy"].deepcopy(base), [{"identifier": "A", "kind": "delay", "months": 2}])["targets"]
     assert d["counts"][i] == 1 and d["counts"][base["months"].index(date(2028, 3, 1))] == 1
+
+
+def test_far_target_keeps_the_project_in_its_current_stage_from_today():
+    pl = le.place(_p(fc=date(2030, 12, 31)), AS_OF, dur)
+    assert pl["windows"][0][0] == "עבודה אזרחית" and pl["windows"][0][1] == AS_OF
+    assert pl["windows"][0][2] == date(2030, 12, 31) - timedelta(days=30 + 90)   # then the chain as before
