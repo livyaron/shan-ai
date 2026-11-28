@@ -666,6 +666,11 @@ async def startup():
                     "as_of": _base["as_of"].isoformat(), "live": len(_base["projects"]), "placed": _r["placed"],
                     "unplaced": dict(_Counter(u["reason"] for u in _r["unplaced"])),
                     "late_vs_target": len(_r["late"]), "past_due": _r["past_due_n"]}, ensure_ascii=False), flush=True)
+                from app.services import load_scenarios               # counts only — how many projects each rule takes
+                async with async_session_maker() as session:
+                    _sc = await load_scenarios.compute(session)
+                print("LOAD_SCENARIOS " + _json.dumps({s["key"]: {"affected": s["affected"], "placed": s["placed"]}
+                                                       for s in _sc.get("scenarios", [])}), flush=True)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)

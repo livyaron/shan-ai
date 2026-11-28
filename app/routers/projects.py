@@ -640,6 +640,31 @@ async def load_page(
     })
 
 
+@router.get("/load/scenarios", response_class=HTMLResponse)
+async def load_scenarios_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: automatic what-if scenarios built from the measured slip rates and risk levels (load_scenarios)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import load_scenarios as ls
+    data = await ls.compute(session)
+    payload = None
+    if data["as_of"]:
+        payload = {
+            "months": [m.isoformat() for m in data["months"]], "as_of": data["as_of"].isoformat(),
+            "baseline": data["baseline"]["series"]["sector"], "placed": data["baseline"]["placed"],
+            "scenarios": [{k: s[k] for k in ("key", "icon", "name", "rule", "affected", "placed", "summary", "projects")}
+                          | {"series": s["series"]["sector"]} for s in data["scenarios"]],
+        }
+    return templates.TemplateResponse("load_scenarios.html", {
+        "request": request, "current_user": current_user, "as_of": data["as_of"], "payload": payload,
+        "rates": data.get("rates"),
+    })
+
+
 @router.post("/load/scenario")
 async def load_scenario(
     request: Request,
