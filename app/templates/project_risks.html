@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — ניתוח סיכונים</title>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* ניתוח סיכונים — the chance to meet each project's energization date
+           (fc_feasibility) against how its date moved so far (forecast_reliability).
+           Every number is computed on the server; this page only draws it. */
+        :root {
+            --bg: #05080e; --card: rgba(12, 21, 36, .82); --border: #17293f; --hi: #1e3a5f;
+            --cyan: #00d4ff; --purple: #8b9cf4; --t1: #e6edf5; --t2: #94a3b8; --t3: #64748b;
+            --red: #e5484d; --amber: #d29b05; --green: #2fa36b; --past: #9b3b4c;
+            --mono: 'IBM Plex Mono', monospace; --ui: 'Heebo', sans-serif;
+        }
+        body { background: var(--bg); color: var(--t1); font-family: var(--ui); }
+        .wrap { max-width: 1240px; margin: 0 auto; padding: 1.4rem 1rem 4rem; position: relative; z-index: 1; }
+        h1 { font-size: 2rem; font-weight: 900; margin: 0; background: linear-gradient(90deg, #ffb37a, #ff6b6b 55%, #8b9cf4);
+             -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: -.5px; }
+        .sub { color: var(--t2); font-size: .9rem; max-width: 760px; }
+        h2 { font-size: 1.15rem; font-weight: 800; margin: 0 0 .3rem; color: #e6edf5; }
+        h2 .ix { font-family: var(--mono); color: var(--cyan); font-size: .85rem; margin-inline-end: .55rem; opacity: .85; }
+        .lead { color: var(--t2); font-size: .86rem; margin-bottom: .8rem; max-width: 820px; }
+        .card-x { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.25rem; margin-bottom: 1.1rem; }
+        .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .9rem; margin: 1.1rem 0 1.2rem; }
+        .kpi { position: relative; overflow: hidden; border: 1px solid var(--hi); border-radius: 16px; padding: 1rem 1.1rem;
+               background: linear-gradient(160deg, rgba(18, 30, 49, .95), rgba(8, 14, 24, .9)); }
+        .kpi .glow { position: absolute; inset: auto -40% -60% auto; width: 180px; height: 180px; border-radius: 50%; filter: blur(48px); opacity: .45; }
+        .kpi .lab { color: var(--t2); font-size: .82rem; }
+        .kpi .val { font-family: var(--mono); font-size: 2.6rem; font-weight: 600; line-height: 1.1; }
+        .kpi .val small { font-size: .95rem; color: var(--t2); margin-inline-start: .3rem; }
+        .kpi .foot { color: var(--t3); font-size: .76rem; }
+        .bar { display: flex; height: 22px; border-radius: 11px; overflow: hidden; gap: 2px; background: #0b1320; }
+        .bar span { display: block; height: 100%; width: 0; transition: width 1.2s cubic-bezier(.22, 1, .36, 1); }
+        .leg { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: .82rem; color: #cbd5e1; margin-top: .5rem; }
+        .leg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+        .lv-red { background: var(--red); } .lv-yellow { background: var(--amber); } .lv-green { background: var(--green); } .lv-past { background: var(--past); }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; } @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+        .quads { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .7rem; }
+        .quad { border-radius: 12px; padding: .7rem .85rem; border: 1px solid var(--border); background: rgba(9, 16, 28, .7); }
+        .quad b { font-family: var(--mono); font-size: 1.6rem; display: block; }
+        .quad span { color: var(--t2); font-size: .8rem; }
+        .q-chronic { border-color: rgba(229, 72, 77, .55); } .q-hidden { border-color: rgba(210, 155, 5, .55); }
+        svg text { font-family: var(--ui); }
+        .tip { position: fixed; z-index: 3000; display: none; pointer-events: none; background: #0b1320; border: 1px solid var(--hi);
+               border-radius: 10px; padding: .45rem .6rem; font-size: .8rem; max-width: 280px; }
+        table.t { width: 100%; font-size: .84rem; border-collapse: collapse; }
+        table.t th { color: var(--t2); font-weight: 500; text-align: start; padding: .35rem .45rem; border-bottom: 1px solid var(--hi); }
+        table.t td { padding: .35rem .45rem; border-bottom: 1px solid #13223a; }
+        td.n { font-family: var(--mono); }
+        a { color: #8bc6ff; text-decoration: none; }
+        .chip { display: inline-block; padding: .05rem .55rem; border-radius: 9px; font-size: .74rem; font-weight: 700; color: #0b1320; }
+        .note { color: var(--t3); font-size: .76rem; margin-top: .6rem; }
+        .empty { color: var(--t2); padding: 2rem; text-align: center; }
+    </style>
+</head>
+<body data-zoom=".card-x" data-tilt=".kpi, .quad">
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1>🎯 ניתוח סיכונים</h1>
+            <div class="sub">האם הזמן שנותר עד תאריך החשמול המסתמן מספיק לכל השלבים שנותרו — ואיך זה מתחבר למה שקרה לתאריך עד היום. תאריך החשמול המסתמן נשאר העוגן; כאן נבדקת הסבירות שלו. מחושב בקוד, בלי מודל שפה{% if not whole_division %}, על הפרויקטים שבתצוגה שלך{% endif %}.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="/dashboard/projects/blockers" class="btn btn-outline-info btn-sm">🚧 חסמים</a>
+            <a href="/dashboard/projects/delays" class="btn btn-outline-info btn-sm">⏱ ניתוח עיכובים</a>
+            <a href="/dashboard/projects/insights" class="btn btn-outline-info btn-sm">🧠 דפוסים וסיכונים</a>
+            <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
+        </div>
+    </div>
+
+    {% if not risk or not risk.portfolio.n %}
+    <div class="card-x empty">אין עדיין נתונים לחישוב — נדרש דוח שבועי טעון והנחות יסוד.</div>
+    {% else %}
+    <div class="hero" id="hero"></div>
+
+    <div class="card-x">
+        <h2><span class="ix">01</span>כמה פרויקטים יעמדו בתאריך החשמול המסתמן</h2>
+        <div class="lead">כל פרויקט מקבל סיכוי לפי היחס בין הזמן שנותר לתאריך לבין הזמן שהשלבים שנותרו דורשים לפי הנחות היסוד. הפס מחלק את הפרויקטים לפי רמת הסבירות.</div>
+        <div class="bar" id="lvbar" role="img" aria-label="פילוח לפי סבירות"></div>
+        <div class="leg" id="lvleg"></div>
+        <div class="mt-3" id="types"></div>
+    </div>
+
+    <div class="card-x">
+        <h2><span class="ix">02</span>עבר מול עתיד — מי נדחה ומי צפוי להידחות</h2>
+        <div class="lead">כל נקודה היא פרויקט. לרוחב: כמה חודשים זז תאריך החשמול שלו מאז התאריך הראשון שנמסר (העבר). לגובה: הסיכוי שיעמוד בתאריך הנוכחי (העתיד). הפינה המסוכנת היא למטה — ובמיוחד "יציב עד היום, לא צפוי לעמוד": סיכון שעוד לא נראה בדוחות. לחיצה על נקודה פותחת את הפרויקט.</div>
+        <svg id="scatter" role="img" aria-label="עבר מול עתיד"></svg>
+        <div class="quads" id="quads"></div>
+    </div>
+
+    <div class="two">
+        <div class="card-x">
+            <h2><span class="ix">03</span>בעבר: כמה גדולה הייתה כל דחייה</h2>
+            <div class="lead">כל הדחיות שנרשמו בדוחות השבועיים, לפי גודלן — מניתוח העיכובים.</div>
+            <svg id="pastsizes" role="img" aria-label="גודל הדחיות בעבר"></svg>
+        </div>
+        <div class="card-x">
+            <h2><span class="ix">04</span>קדימה: העיכוב הצפוי מעבר לתאריך</h2>
+            <div class="lead">בכמה חודשים ההנחות נוחתות אחרי תאריך החשמול המסתמן, לכל פרויקט. זה העיכוב שעוד לא נרשם.</div>
+            <svg id="futsizes" role="img" aria-label="עיכוב צפוי"></svg>
+        </div>
+    </div>
+
+    <div class="card-x">
+        <h2><span class="ix">05</span>הפרויקטים בסיכון הגבוה ביותר</h2>
+        <div class="lead">הסיכוי הנמוך ראשון. "דחיות" = כמה פעמים התאריך נדחה בעבר; "עיכוב צפוי" = בכמה חודשים ההנחות מאחרות את התאריך.</div>
+        <div style="overflow-x:auto"><table class="t" id="list"></table></div>
+        <div class="note" id="note"></div>
+    </div>
+    {% endif %}
+</div>
+<div class="tip" id="tip"></div>
+
+{% if risk and risk.portfolio.n %}
+<script>
+(function () {
+    'use strict';
+    const R = {{ risk|tojson }}, PAST = {{ past|tojson }}, TL = {{ type_labels|tojson }};
+    const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches, NS = 'http://www.w3.org/2000/svg';
+    const LV = { past: ['תאריך עבר', '--past'], red: ['לא סביר', '--red'], yellow: ['בסיכון', '--amber'], green: ['סביר', '--green'] };
+    const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+    function h(tag, cls, text, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+    function s(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+    const il = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—';
+    function countUp(node, to, dec) {
+        if (!MOTION) { node.textContent = dec ? to.toFixed(dec) : Math.round(to); return; }
+        const t0 = performance.now(), d = 1200;
+        (function f(t) { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); node.textContent = dec ? (to * e).toFixed(dec) : Math.round(to * e); if (k < 1) requestAnimationFrame(f); })(t0);
+    }
+    const tip = document.getElementById('tip');
+    function showTip(ev, lines) { tip.replaceChildren(); lines.forEach((l, i) => h(i ? 'div' : 'b', '', l, tip)); tip.style.display = 'block';
+        tip.style.left = Math.min(ev.clientX + 14, innerWidth - 300) + 'px'; tip.style.top = (ev.clientY + 14) + 'px'; }
+    const hideTip = () => { tip.style.display = 'none'; };
+    const P = R.portfolio, Q = (R.history || {}).quadrants || {}, F = R.future;
+
+    // hero
+    const hero = document.getElementById('hero');
+    [{ lab: 'צפויים לעמוד בתאריך', val: P.expected, small: 'מתוך ' + P.n + ' · ' + P.share + '%', foot: 'טווח סביר ' + P.p10 + '–' + P.p90, c: '--green' },
+     { lab: 'לא סביר שיעמדו', val: P.by_level.red, foot: 'הזמן שנותר פחות מחצי מהנדרש', c: '--red' },
+     { lab: 'התאריך כבר עבר', val: P.by_level.past, foot: 'ולא מחושמלים — נדרש עדכון תאריך', c: '--past' },
+     { lab: 'עיכוב צפוי (חציון)', val: F.median_late || 0, small: 'חודשים', foot: F.late + ' פרויקטים צפויים לאחר', c: '--amber' }]
+        .forEach(k => { const d = h('div', 'kpi', undefined, hero); const g = h('div', 'glow', undefined, d); g.style.background = css(k.c);
+            h('div', 'lab', k.lab, d); const v = h('div', 'val', undefined, d), n = h('span', '', '0', v); if (k.small) h('small', '', k.small, v);
+            h('div', 'foot', k.foot, d); countUp(n, k.val); });
+
+    // 01 levels + by type
+    const bar = document.getElementById('lvbar'), leg = document.getElementById('lvleg');
+    ['past', 'red', 'yellow', 'green'].forEach(k => { const n = P.by_level[k]; if (!n) return;
+        const sp = h('span', 'lv-' + (k === 'yellow' ? 'yellow' : k), undefined, bar); sp.title = LV[k][0] + ': ' + n;
+        requestAnimationFrame(() => setTimeout(() => { sp.style.width = (100 * n / P.n) + '%'; }, 120));
+        const l = h('span', '', undefined, leg); h('i', 'lv-' + k, undefined, l); l.appendChild(document.createTextNode(LV[k][0] + ' ' + n)); });
+    const types = document.getElementById('types'), tk = Object.keys(R.by_type || {}).sort((a, b) => R.by_type[b].n - R.by_type[a].n);
+    const W = 560, rowH = 30, svgT = s('svg', { viewBox: '0 0 ' + W + ' ' + (tk.length * rowH + 10), width: '100%' }, types);
+    tk.forEach((k, i) => { const t = R.by_type[k], y = i * rowH + 6, x0 = 150, w = W - x0 - 60;
+        const lab = s('text', { x: W - 4, y: y + 15, fill: css('--t2'), 'font-size': 13, 'text-anchor': 'end' }, svgT); lab.textContent = (TL[k] || k) + ' (' + t.n + ')';
+        s('rect', { x: 50, y: y + 3, width: w, height: 16, rx: 8, fill: '#0b1320' }, svgT);
+        const r = s('rect', { x: 50 + w * (1 - t.share / 100), y: y + 3, width: w * t.share / 100, height: 16, rx: 8, fill: css('--green') }, svgT);
+        if (MOTION) r.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 900, delay: 200 + i * 90, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }), r.style.transformOrigin = 'right', r.style.transformBox = 'fill-box';
+        const v = s('text', { x: 44, y: y + 15, fill: css('--t1'), 'font-size': 13, 'text-anchor': 'end', 'font-family': 'IBM Plex Mono' }, svgT); v.textContent = t.share + '%'; });
+
+    // 02 past × future scatter
+    (function () {
+        const svg = document.getElementById('scatter'), Wd = 1000, Ht = 420, pad = { l: 56, r: 24, t: 18, b: 44 };
+        svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + Ht); svg.style.width = '100%';
+        const rows = R.rows.filter(r => r.past_moved_months !== null && r.past_moved_months !== undefined);
+        const xmax = Math.max(12, Math.min(36, Math.ceil(Math.max(...rows.map(r => r.past_moved_months), 0) / 6) * 6));
+        const X = v => Wd - pad.r - (Math.max(-6, Math.min(xmax, v)) + 6) / (xmax + 6) * (Wd - pad.l - pad.r);   // RTL: time grows leftward
+        const Y = p => pad.t + (1 - p) * (Ht - pad.t - pad.b);
+        const xr = X(1), yl = Y(0.33);
+        s('rect', { x: pad.l, y: yl, width: xr - pad.l, height: Y(0) - yl, fill: 'rgba(229,72,77,.08)' }, svg);
+        s('rect', { x: xr, y: yl, width: Wd - pad.r - xr, height: Y(0) - yl, fill: 'rgba(210,155,5,.08)' }, svg);
+        [0, .33, .5, 1].forEach(p => { s('line', { x1: pad.l, x2: Wd - pad.r, y1: Y(p), y2: Y(p), stroke: '#17293f', 'stroke-dasharray': p === .33 ? '5 5' : '' }, svg);
+            const t = s('text', { x: Wd - pad.r + 4, y: Y(p) + 4, fill: css('--t3'), 'font-size': 12 }, svg); t.textContent = Math.round(p * 100) + '%'; });
+        [0, 6, 12, 18, 24, 30, 36].filter(v => v <= xmax).forEach(v => { const t = s('text', { x: X(v), y: Ht - 22, fill: css('--t3'), 'font-size': 12, 'text-anchor': 'middle' }, svg); t.textContent = v + ' ח׳'; });
+        s('line', { x1: xr, x2: xr, y1: pad.t, y2: Y(0), stroke: '#1e3a5f', 'stroke-dasharray': '5 5' }, svg);
+        const ax = s('text', { x: (Wd) / 2, y: Ht - 4, fill: css('--t2'), 'font-size': 13, 'text-anchor': 'middle' }, svg); ax.textContent = '← כמה זז התאריך בעבר (חודשים)';
+        const ay = s('text', { x: 14, y: Ht / 2, fill: css('--t2'), 'font-size': 13, 'text-anchor': 'middle', transform: 'rotate(-90 14 ' + Ht / 2 + ')' }, svg); ay.textContent = 'סיכוי לעמוד בתאריך';
+        const col = { past: '--past', red: '--red', yellow: '--amber', green: '--green' };
+        rows.forEach((r, i) => {
+            const jitter = ((i * 37) % 11 - 5) * 1.4;
+            const c = s('circle', { cx: X(r.past_moved_months) + jitter, cy: Y(Math.max(.01, r.p)), r: 6, fill: css(col[r.level]), 'fill-opacity': .85,
+                stroke: '#05080e', 'stroke-width': 1.5, style: 'cursor:pointer' }, svg);
+            if (MOTION) c.animate([{ transform: 'translateY(-40px) scale(0)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+                { duration: 700, delay: 150 + i * 6, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' }), c.style.transformBox = 'fill-box', c.style.transformOrigin = 'center';
+            c.addEventListener('mousemove', ev => showTip(ev, [r.name, 'שלב: ' + r.stage, 'תאריך חשמול מסתמן: ' + il(r.fc),
+                'זז בעבר: ' + r.past_moved_months + ' ח׳ · ' + (r.past_postponements || 0) + ' דחיות', 'סיכוי: ' + Math.round(r.p * 100) + '%']));
+            c.addEventListener('mouseleave', hideTip);
+            c.addEventListener('click', () => { location.href = '/dashboard/projects/p/' + encodeURIComponent(r.identifier); });
+        });
+        const qbox = document.getElementById('quads'), L = (R.history || {}).labels || {};
+        ['chronic', 'hidden', 'recovering', 'steady'].forEach(k => { const d = h('div', 'quad q-' + k, undefined, qbox); const b = h('b', '', '0', d); h('span', '', L[k] || k, d); countUp(b, Q[k] || 0); });
+    })();
+
+    // 03 / 04 sizes
+    function cols(id, data, color) {
+        const svg = document.getElementById(id), keys = Object.keys(data), Wd = 520, Ht = 230, pad = { b: 38, t: 18 };
+        svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + Ht); svg.style.width = '100%';
+        const max = Math.max(1, ...keys.map(k => data[k])), bw = Wd / keys.length;
+        keys.forEach((k, i) => { const v = data[k], x = Wd - (i + 1) * bw, hgt = (Ht - pad.b - pad.t) * v / max, y = Ht - pad.b - hgt;
+            const r = s('rect', { x: x + bw * .18, y: y, width: bw * .64, height: Math.max(0, hgt), rx: 6, fill: color(i, keys.length) }, svg);
+            if (MOTION) r.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 800, delay: 200 + i * 80, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }), r.style.transformOrigin = 'bottom', r.style.transformBox = 'fill-box';
+            const t = s('text', { x: x + bw / 2, y: y - 6, fill: css('--t1'), 'font-size': 14, 'text-anchor': 'middle', 'font-family': 'IBM Plex Mono' }, svg); t.textContent = v;
+            const l = s('text', { x: x + bw / 2, y: Ht - 16, fill: css('--t2'), 'font-size': 12, 'text-anchor': 'middle' }, svg); l.textContent = k; });
+    }
+    const heat = (i, n) => 'hsl(' + Math.round(140 - 140 * i / Math.max(1, n - 1)) + ',62%,46%)';
+    if (PAST && PAST.move_sizes) cols('pastsizes', PAST.move_sizes, heat);
+    cols('futsizes', F.buckets, heat);
+
+    // 05 list
+    const list = document.getElementById('list'), head = h('tr', '', undefined, list);
+    ['פרויקט', 'שלב', 'תאריך חשמול מסתמן', 'לפי ההנחות', 'דחיות בעבר', 'זז בעבר (ח׳)', 'עיכוב צפוי (ח׳)', 'סיכוי', ''].forEach(t => h('th', '', t, head));
+    R.rows.filter(r => r.level !== 'green').slice(0, 40).forEach(r => { const tr = h('tr', '', undefined, list);
+        const a = h('a', '', r.name, h('td', '', undefined, tr)); a.href = '/dashboard/projects/p/' + encodeURIComponent(r.identifier);
+        h('td', '', r.stage, tr); h('td', 'n', il(r.fc), tr); h('td', 'n', il(r.forward), tr);
+        h('td', 'n', r.past_postponements ?? '—', tr); h('td', 'n', r.past_moved_months ?? '—', tr); h('td', 'n', r.future_delay_months, tr);
+        h('td', 'n', Math.round(r.p * 100) + '%', tr);
+        const c = h('span', 'chip lv-' + r.level, LV[r.level][0], h('td', '', undefined, tr)); });
+    document.getElementById('note').textContent = 'סיכוי = התפלגות לוג־נורמלית סביב הנחות היסוד (פיזור ' + R.sigma + '): יחס 1 = 50%, 0.8 = 33%, 0.5 = 8%. ' +
+        (P.defaulted ? P.defaulted + ' מתוך ' + P.n + ' נשענים על ברירת מחדל בשלב אחד לפחות — המספרים ישתפרו ככל שהמשכים בהנחות היסוד יאושרו.' : '');
+})();
+</script>
+{% endif %}
+{% include "_load_3d.html" %}
+</body>
+</html>

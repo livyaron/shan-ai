@@ -42,3 +42,15 @@ def test_assess_respects_the_viewers_scope(monkeypatch):
     base = {"as_of": AS_OF, "projects": [_p("A"), _p("B")], "manual": {}, "computed": {}}
     assert [r["identifier"] for r in ff.assess(base, allowed={"B"})["rows"]] == ["B"]
     assert ff.assess(base)["portfolio"]["n"] == 2
+
+
+def test_future_delay_and_past_future_quadrants():
+    dur = lambda t, s, st: DUR.get(st)  # noqa: E731
+    tight = ff.assess_one(_p("A", fc=date(2027, 2, 1)), AS_OF, dur)
+    ok = ff.assess_one(_p("B", fc=date(2028, 6, 30)), AS_OF, dur)
+    assert tight["future_delay_months"] > 5 and ok["future_delay_months"] == 0
+    fut = ff.future_delays([tight, ok])
+    assert fut["late"] == 1 and fut["buckets"]["בזמן"] == 1
+    h = ff.link_history([tight, ok], [{"id": "A", "net_months": 0, "later": 0}, {"id": "B", "net_months": 6, "later": 2}])
+    assert tight["quadrant"] == "hidden" and ok["quadrant"] == "recovering"
+    assert h["quadrants"]["hidden"] == 1 and ok["past_postponements"] == 2

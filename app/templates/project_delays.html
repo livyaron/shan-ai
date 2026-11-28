@@ -290,6 +290,7 @@
         <div class="d-flex gap-2 flex-wrap">
             <a href="/dashboard/projects/blockers" class="btn btn-outline-info btn-sm">🚧 חסמים</a>
             <a href="/dashboard/projects/insights" class="btn btn-outline-info btn-sm">🧠 דפוסים וסיכונים</a>
+            <a href="/dashboard/projects/risks" class="btn btn-outline-info btn-sm">🎯 ניתוח סיכונים</a>
             <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
         </div>
     </div>
@@ -299,9 +300,6 @@
             <section class="da-panel da-gauge da-in" id="da-gauge" aria-label="הזזת יעד לכל שנת פרויקט"></section>
             <div class="da-dials" id="da-dials"></div>
         </div>
-
-        {% import '_fc_chance.html' as ffc with context %}
-        {% if fc_chance %}{{ ffc.portfolio(fc_chance, '🎯 סיכוי לעמוד ב-FC — האם הזמן שנותר מספיק') }}{% endif %}
 
         <section class="da-panel" data-build="pipe">
             <h2><span class="ix">01</span>הדרך לחשמול — איפה הזמן דולף</h2>
@@ -353,6 +351,50 @@
             <div class="da-rows" id="da-rows" role="tabpanel"></div>
             <div class="da-note" id="da-cut-note"></div>
         </section>
+
+        {% if fc_chance and fc_chance.portfolio.n %}
+        {% set pf = fc_chance.portfolio %}{% set fu = fc_chance.future %}{% set q = (fc_chance.history or {}).quadrants or {} %}
+        <section class="da-panel da-ahead" aria-label="עיכוב צפוי">
+            <h2><span class="ix">08</span>קדימה — העיכוב שעוד לא נרשם</h2>
+            <p class="lead">שבעת הפרקים למעלה מודדים כמה זז תאריך החשמול המסתמן עד היום. כאן המבט קדימה: אם השלבים שנותרו ירוצו לפי הנחות היסוד, כמה פרויקטים יגיעו לחשמול אחרי התאריך שרשום היום — ובכמה. זה העיכוב שהדוחות הבאים עוד יראו.</p>
+            <div class="ah-kpis">
+                <div class="ah-k" style="--i:0"><span>צפויים לעמוד בתאריך</span><b>{{ pf.expected|round|int }}<small> מתוך {{ pf.n }}</small></b><em>{{ pf.share }}% · טווח <bdi dir="ltr">{{ pf.p10 }}–{{ pf.p90 }}</bdi></em></div>
+                <div class="ah-k" style="--i:1"><span>צפויים להידחות</span><b>{{ fu.late }}</b><em>מתוכם {{ pf.by_level.past }} שהתאריך שלהם כבר עבר</em></div>
+                <div class="ah-k" style="--i:2"><span>עיכוב צפוי (חציון)</span><b>{{ fu.median_late or 0 }}<small> ח׳</small></b><em>בעבר: {{ data.all.slip_months_per_year }} ח׳ דחייה לכל שנת פרויקט</em></div>
+                <div class="ah-k" style="--i:3"><span>יציבים עד היום ולא צפויים לעמוד</span><b>{{ q.hidden or 0 }}</b><em>סיכון שעוד לא נראה בדוחות · נדחו בעבר ולא צפויים: {{ q.chronic or 0 }}</em></div>
+            </div>
+            {% set mx = [1] + fu.buckets.values()|list %}{% set mx = mx|max %}
+            <div class="ah-cols" role="img" aria-label="עיכוב צפוי לפי גודל">
+                {% for k, v in fu.buckets.items() %}
+                <div class="ah-col" style="--i:{{ loop.index0 }};--h:{{ (100 * v / mx)|round(1) }}%;--tone:hsl({{ (140 - 140 * loop.index0 / (fu.buckets|length - 1))|round|int }},62%,46%)">
+                    <b>{{ v }}</b><i></i><span>{{ k }}</span></div>
+                {% endfor %}
+            </div>
+            <div class="d-flex justify-content-between flex-wrap gap-2 align-items-center mt-2">
+                <div class="da-note" style="margin:0">לפי הנחות היסוד (ידני → מחושב → ברירת מחדל). {% if pf.defaulted %}{{ pf.defaulted }} מתוך {{ pf.n }} נשענים על ברירת מחדל בשלב אחד לפחות.{% endif %}</div>
+                <a class="btn btn-info btn-sm" href="/dashboard/projects/risks">🎯 לניתוח הסיכונים המלא — לכל פרויקט ←</a>
+            </div>
+        </section>
+        <style>
+            .da-ahead { border-color: rgba(224,160,48,.45); }
+            .ah-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem; margin-bottom: 1.1rem; }
+            .ah-k { border: 1px solid var(--border-hi); border-radius: 14px; padding: .8rem .95rem; background: rgba(8,14,24,.7);
+                animation: daRise .8s var(--ease) both; animation-delay: calc(var(--i) * 90ms); }
+            .ah-k span { color: var(--text-2); font-size: .8rem; display: block; }
+            .ah-k b { font-family: var(--mono); font-size: 2rem; font-weight: 600; color: #fff; }
+            .ah-k b small { font-size: .9rem; color: var(--text-2); }
+            .ah-k em { font-style: normal; color: var(--text-3); font-size: .76rem; display: block; }
+            .ah-cols { display: flex; gap: .7rem; align-items: flex-end; height: 210px; padding-top: 1rem; }
+            .ah-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+            .ah-col i { display: block; width: 70%; height: var(--h); min-height: 3px; border-radius: 8px 8px 3px 3px; background: var(--tone);
+                box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 45%, transparent); transform-origin: bottom;
+                animation: ahGrow 1s var(--spring) both; animation-delay: calc(200ms + var(--i) * 90ms); }
+            .ah-col b { font-family: var(--mono); font-size: 1rem; margin-bottom: .25rem; }
+            .ah-col span { color: var(--text-2); font-size: .76rem; margin-top: .35rem; text-align: center; }
+            @keyframes ahGrow { from { transform: scaleY(0); } }
+            @media (prefers-reduced-motion: reduce) { .ah-k, .ah-col i { animation: none; } }
+        </style>
+        {% endif %}
 
         <div class="da-note">
             כל המספרים הם חסם תחתון: ההזזה נמדדת מול התחזית האחרונה, לא מול חשמול בפועל. הזזה נספרת בשלב שבו הפרויקט היה כשנרשמה — הסיבה לה יכולה להיות מוקדמת יותר.

@@ -26,7 +26,7 @@ from app.services import load_engine as le
 
 SIGMA = 0.5            # spread of the real total around the assumptions (ln units) — to be calibrated
 RED, YELLOW = 0.5, 0.8  # ratio below RED = red, below YELLOW = yellow (≈ TSPI bands)
-LEVELS = {"red": "לא סביר", "yellow": "בסיכון", "green": "סביר", "past": "FC עבר"}
+LEVELS = {"red": "לא סביר", "yellow": "בסיכון", "green": "סביר", "past": "התאריך עבר"}
 
 
 def chance(ratio: float) -> float:
@@ -63,7 +63,9 @@ def assess_one(p: dict[str, Any], as_of, dur) -> dict[str, Any] | None:
             "fc": target.isoformat(), "anchor": pl.get("anchor", "fc"), "forward": pl["forward"].isoformat(),
             "compressed": pl.get("compressed"),
             "needed_months": round(needed / la.MONTH_DAYS, 1), "available_months": round(available / la.MONTH_DAYS, 1),
-            "ratio": ratio, "p": 0.0 if past else chance(ratio), "level": level(ratio, past), "defaulted": defaulted}
+            "ratio": ratio, "p": 0.0 if past else chance(ratio), "level": level(ratio, past), "defaulted": defaulted,
+            # how much later than the energization date the assumptions land (0 = fits)
+            "future_delay_months": round(max((pl["forward"] - target).days, 0) / la.MONTH_DAYS, 1)}
 
 
 def _poisson_binomial(ps: list[float]) -> list[float]:
@@ -84,6 +86,41 @@ def _quantile(dist: list[float], q: float) -> int:
         if acc >= q:
             return k
     return len(dist) - 1
+
+
+DELAY_BUCKETS = (("בזמן", 0, 1), ("עד 3 חודשים", 1, 3), ("4–6 חודשים", 3, 6), ("7–12 חודשים", 6, 12),
+                 ("שנה–שנתיים", 12, 24), ("מעל שנתיים", 24, 10 ** 6))
+
+
+def future_delays(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Expected delay past the energization date, by size. Pure."""
+    d = sorted(r["future_delay_months"] for r in rows)
+    late = [x for x in d if x >= 1]
+    return {"buckets": {k: sum(1 for x in d if lo <= x < hi) for k, lo, hi in DELAY_BUCKETS},
+            "late": len(late), "median_late": late[len(late) // 2] if late else None,
+            "total_months": round(sum(d))}
+
+
+PAST_MOVED = 1.0      # moved later by ≥ 1 month since the first date given = "slipped before"
+LOW_CHANCE = 0.33     # below = "unlikely ahead"
+QUADRANTS = {"chronic": "נדחה בעבר · לא צפוי לעמוד", "hidden": "יציב עד היום · לא צפוי לעמוד",
+             "recovering": "נדחה בעבר · צפוי לעמוד", "steady": "יציב · צפוי לעמוד"}
+
+
+def link_history(rows: list[dict[str, Any]], history: list[dict[str, Any]]) -> dict[str, Any]:
+    """Past (forecast_reliability per-project rows: months moved, postponements)
+    × future (the chance here) — each row gets its past, and a quadrant. Pure."""
+    past = {h["id"]: h for h in history or []}
+    quads = {k: 0 for k in QUADRANTS}
+    for r in rows:
+        h = past.get(r["identifier"]) or {}
+        r["past_moved_months"] = h.get("net_months")
+        r["past_postponements"] = h.get("later")
+        slipped = (h.get("net_months") or 0) >= PAST_MOVED
+        low = r["p"] < LOW_CHANCE
+        r["quadrant"] = ("chronic" if low else "recovering") if slipped else ("hidden" if low else "steady")
+        quads[r["quadrant"]] += 1
+    return {"quadrants": quads, "labels": QUADRANTS, "with_history": sum(1 for r in rows if r["identifier"] in past)}
 
 
 def portfolio(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -111,7 +148,7 @@ class _Dur:
 def assess(base: dict[str, Any], allowed: set | None = None) -> dict[str, Any]:
     """Every live project a viewer may see (`allowed` = project identifiers, None = all). Pure."""
     if base.get("as_of") is None:
-        return {"as_of": None, "rows": [], "portfolio": portfolio([]), "by": {}}
+        return {"as_of": None, "rows": [], "portfolio": portfolio([]), "by_type": {}, "future": future_delays([])}
     dur = _Dur(base["manual"], base["computed"])
     rows = [r for p in base["projects"] if (allowed is None or p["identifier"] in allowed)
             and (r := assess_one(p, base["as_of"], dur))]
@@ -120,9 +157,13 @@ def assess(base: dict[str, Any], allowed: set | None = None) -> dict[str, Any]:
     for r in rows:
         by_type.setdefault(r["ptype"], []).append(r)
     return {"as_of": base["as_of"].isoformat(), "rows": rows, "portfolio": portfolio(rows),
+            "future": future_delays(rows),
             "by_type": {k: portfolio(v) for k, v in by_type.items()},
             "sigma": SIGMA, "red": RED, "yellow": YELLOW}
 
 
-async def compute(session, allowed: set | None = None) -> dict[str, Any]:
-    return assess(await le.snapshot(session), allowed)
+async def compute(session, allowed: set | None = None, history: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    out = assess(await le.snapshot(session), allowed)
+    if history is not None:
+        out["history"] = link_history(out["rows"], history)
+    return out
