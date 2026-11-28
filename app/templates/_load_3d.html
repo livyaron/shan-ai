@@ -1,0 +1,38 @@
+{# Load module 3D layer: hologram backdrop (three), 3D entrance + tilt (GSAP,
+   vanilla-tilt) and press-to-enlarge. Included at the end of <body> on the
+   load, scenarios and assumptions pages. Decoration only — no number here. #}
+<style>
+    #load3d-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; }
+    #load3d-bg.on { opacity: .55; }
+    body.l3d { background: radial-gradient(1200px 700px at 70% -10%, #0c1d33 0%, #070b12 60%) fixed; }
+    body.l3d .card-x, body.l3d .panel { background: rgba(15, 24, 38, .80); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+        box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(120, 180, 255, .06); }
+    body.l3d .kpi, body.l3d .mc, body.l3d .sc { transform-style: preserve-3d; will-change: transform; }
+    .zoomable { position: relative; }
+    .zoomable:not(details) { cursor: zoom-in; }
+    .zoom-btn { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 3; width: 28px; height: 28px; border-radius: 8px;
+        border: 1px solid rgba(56, 189, 248, .35); background: rgba(8, 16, 28, .75); color: #7dd3fc; font-size: 15px; line-height: 1;
+        opacity: .55; transition: opacity .2s, transform .2s, box-shadow .2s; cursor: zoom-in; }
+    .zoomable:hover > .zoom-btn { opacity: 1; box-shadow: 0 0 14px rgba(56, 189, 248, .45); transform: translateZ(20px) scale(1.06); }
+    .zoom-ov { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+        background: rgba(4, 8, 14, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); perspective: 1400px; }
+    .zoom-card { position: relative; width: min(94vw, 1400px); max-height: 92vh; overflow: auto; border-radius: 18px;
+        background: rgba(13, 21, 34, .96); border: 1px solid rgba(56, 189, 248, .35); padding: 1.6rem 1.4rem 1.2rem;
+        box-shadow: 0 40px 120px -20px rgba(0, 0, 0, .95), 0 0 60px -10px rgba(56, 189, 248, .25); transform-style: preserve-3d; }
+    .zoom-card > :not(.zoom-x) { width: 100% !important; max-width: none !important; margin: 0 !important; cursor: default; }
+    .zoom-card .zoom-btn { display: none; }
+    .zoom-card svg { font-size: 1.02rem; }
+    .zoom-x { position: absolute; top: 10px; inset-inline-end: 12px; z-index: 5; width: 34px; height: 34px; border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, .35); background: #0b1320; color: #e2e8f0; font-size: 16px; }
+    body.zoom-open { overflow: hidden; }
+    @media (prefers-reduced-motion: reduce) { #load3d-bg { transition: none; } }
+</style>
+<canvas id="load3d-bg" aria-hidden="true"></canvas>
+<script>document.body.classList.add('l3d');</script>
+<script src="/static/vendor/gsap.min.js"></script>
+<script src="/static/vendor/ScrollTrigger.min.js"></script>
+<script src="/static/vendor/vanilla-tilt.min.js"></script>
+<script src="/static/js/load3d.js?v=1"></script>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+                                     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module" src="/static/js/load3d_bg.js?v=1"></script>

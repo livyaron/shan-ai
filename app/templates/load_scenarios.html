@@ -61,7 +61,7 @@
         @keyframes sweep { 0%, 70% { left: -60%; } 100% { left: 140%; } }
     </style>
 </head>
-<body>
+<body data-zoom=".panel" data-tilt=".sc">
 {% include "_navbar.html" %}
 <div class="wrap">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -233,5 +233,6 @@
 })();
 </script>
 {% endif %}
+{% include "_load_3d.html" %}
 </body>
 </html>

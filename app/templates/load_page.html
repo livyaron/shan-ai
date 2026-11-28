@@ -105,7 +105,7 @@
         @keyframes pulse { 0%, 100% { opacity: .85; } 50% { opacity: .25; } }
     </style>
 </head>
-<body>
+<body data-zoom=".card-x:not(#builder), .mc" data-tilt=".kpi, .mc">
 {% include "_navbar.html" %}
 <div class="wrap">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -595,5 +595,6 @@
 })();
 </script>
 {% endif %}
+{% include "_load_3d.html" %}
 </body>
 </html>
