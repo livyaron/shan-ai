@@ -63,7 +63,7 @@
         let closed = false;
         const done = () => {
             if (closed) return; closed = true;
-            if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); current.style.zoom = ''; current.style.width = ''; }
+            if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); current.style.width = ''; }
             placeholder = null; current = null;
             ov.remove(); body.classList.remove('zoom-open');
             if (window.Load3D.onClose) window.Load3D.onClose();
@@ -88,21 +88,26 @@
         ov.addEventListener('click', e => { if (e.target === ov || e.target === x) close(); });
         document.addEventListener('keydown', onKey);
         // the graph moves into the stage at a narrower layout width, redraws there
-        // (the pages' resize handlers), and is magnified as a whole (CSS zoom) —
-        // so it fills the screen and text, marks and spacing grow together
+        // (the pages' resize handlers), and is magnified as a whole with a scale
+        // transform — text, marks and spacing grow together. A transform, not
+        // CSS zoom: zoom measures and paints differently across browsers.
         const hgt = el.offsetHeight;
         current = el; placeholder = document.createComment('zoom');
-        el.replaceWith(placeholder); el.classList.add('zoom-live');
-        host.appendChild(el);
+        const sizer = document.createElement('div'); sizer.className = 'zoom-sizer';
+        const scaler = document.createElement('div'); scaler.className = 'zoom-scale';
+        sizer.appendChild(scaler); host.appendChild(sizer);
+        el.replaceWith(placeholder); el.classList.add('zoom-live'); scaler.appendChild(el);
         const aw = host.clientWidth - 8, ah = host.clientHeight - 8;
+        const fit = f => {
+            el.style.width = Math.floor(aw / f) + 'px';
+            scaler.style.transform = 'scale(' + f.toFixed(3) + ')';
+            sizer.style.width = aw + 'px'; sizer.style.height = Math.ceil(el.offsetHeight * f) + 'px';
+        };
         const f = Math.max(1, Math.min(2.2, ah / Math.max(1, hgt)));
-        el.style.width = Math.floor(aw / f) + 'px'; el.style.zoom = f.toFixed(3);
-        redraw();
-        // after the redraw, shrink the magnification if the new drawing is taller than the stage
+        fit(f); redraw();
+        // after the redraw: the new drawing's height decides the final scale
         setTimeout(() => { if (current !== el) return;
-            const h2 = el.offsetHeight, f2 = Math.max(1, Math.min(f, ah / Math.max(1, h2)));
-            if (f2 < f - .01) { el.style.width = Math.floor(aw / f2) + 'px'; el.style.zoom = f2.toFixed(3); redraw(); }
-        }, 350);
+            fit(Math.max(1, Math.min(f, ah / Math.max(1, el.offsetHeight)))); }, 350);
         if (REDUCED || !G) return;
         G.fromTo(ov, { opacity: 0 }, { opacity: 1, duration: .3 });
         G.fromTo(card, { scale: .86, y: 40, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: .55, ease: 'expo.out', clearProps: 'transform' });

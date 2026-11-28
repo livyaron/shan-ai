@@ -20,6 +20,9 @@
         background: linear-gradient(180deg, #0e1829, #070d18); border: 1px solid rgba(56, 189, 248, .4); padding: 3rem 1.2rem 1rem;
         box-shadow: 0 40px 120px -20px rgba(0, 0, 0, .95), 0 0 80px -10px rgba(56, 189, 248, .3); }
     .zoom-host { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: safe center; justify-content: safe center; }
+    .zoom-sizer { position: relative; flex: none; }
+    .zoom-scale { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+    #tip, .rk-tip { z-index: 3000 !important; }   /* above the enlarge stage */
     .zoom-live { flex: none; max-width: none !important; margin: 0 !important; cursor: default !important; animation: none !important;
         transform: none !important; opacity: 1 !important; box-shadow: none !important; }
     .zoom-card .zoom-btn { display: none; }
@@ -35,7 +38,7 @@
 <script src="/static/vendor/gsap.min.js"></script>
 <script src="/static/vendor/ScrollTrigger.min.js"></script>
 <script src="/static/vendor/vanilla-tilt.min.js"></script>
-<script src="/static/js/load3d.js?v=7"></script>
+<script src="/static/js/load3d.js?v=8"></script>
 {% if l3d_bg is not defined or l3d_bg %}
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
                                      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
