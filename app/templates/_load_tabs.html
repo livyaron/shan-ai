@@ -1,0 +1,11 @@
+{# the load module's two screens — one entry from the projects page (user 2026-11-28) #}
+<style>
+    .ld-tabs { display: inline-flex; gap: .25rem; background: #0b1320; border: 1px solid #1e3a5f; border-radius: 999px; padding: .25rem; margin: .2rem 0 1rem; }
+    .ld-tabs a { color: #94a3b8; text-decoration: none; padding: .35rem 1rem; border-radius: 999px; font-size: .9rem; font-weight: 500; }
+    .ld-tabs a.on { background: linear-gradient(135deg, #00d4ff, #8b9cf4); color: #04121c; font-weight: 700; box-shadow: 0 0 18px rgba(0,212,255,.35); }
+</style>
+<nav class="ld-tabs" aria-label="ניתוח עומסים">
+    <a href="/dashboard/projects/load" class="{% if ld_tab == 'load' %}on{% endif %}">📈 עומסים ותרחישים</a>
+    <a href="/dashboard/projects/load/assumptions" class="{% if ld_tab == 'assumptions' %}on{% endif %}">📐 הנחות יסוד</a>
+    <a href="/dashboard/projects/data-check">🧪 בדיקת נתונים</a>
+</nav>
