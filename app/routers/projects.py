@@ -231,10 +231,25 @@ async def project_delays_page(
     allowed = None if insight_access.sees_all(scope) else forecast_reliability.visible_ids(
         frames, lambda sectors, manager: insight_access.sees_project(scope, sectors, manager))
     data = pattern_service._plain(forecast_reliability.analyse(frames, allowed=allowed, with_projects=True))
+    from app.services import lessons_project_link as lpl
+    idents = None if allowed is None else {r["identifier"] for r in frames.projects.to_dict("records")
+                                           if r["project_id"] in allowed}
     return templates.TemplateResponse("project_delays.html", {
         "request": request, "current_user": current_user, "data": data,
-        "whole_division": allowed is None,
+        "whole_division": allowed is None, "fc_chance": await _fc_chance(session, idents),
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
     })
+
+
+async def _fc_chance(session: AsyncSession, allowed: set | None) -> dict | None:
+    """fc_feasibility for the identifiers a viewer may see (None = all); a
+    failure hides the block, never the page."""
+    from app.services import fc_feasibility
+    try:
+        return await fc_feasibility.compute(session, allowed)
+    except Exception:  # noqa: BLE001 — the page stands without this block
+        logger.exception("fc_feasibility failed")
+        return None
 
 
 def _blockers_scope_key(scope) -> str:
@@ -352,9 +367,14 @@ async def project_insights_page(
     # shows — the dashboard counts the same cards the same way (project_kpis).
     from app.services import exec_summary, project_kpis
     kpi_board = project_kpis.board(view["projects"], p.get("as_of"), await exec_summary.latest(session))
+    from app.services import lessons_project_link as lpl
+    fc_chance = await _fc_chance(session, None if insight_access.sees_all(scope)
+                                 else {x["identifier"] for x in view["projects"]})
     return templates.TemplateResponse("project_insights.html", {
         "request": request,
         "current_user": current_user,
+        "fc_chance": fc_chance,
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
         "p": p,
         "view": view,
         "kpi_board": kpi_board,
@@ -480,6 +500,7 @@ async def project_page(
         "ai_error": request.query_params.get("ai_error") == "1",
         "lessons": await project_lessons.for_project(session, identifier),
         "links": await project_links.for_project(session, identifier, current_user),
+        "fc_chance": await _fc_chance(session, {identifier}),
     })
 
 

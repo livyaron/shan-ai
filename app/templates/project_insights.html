@@ -146,6 +146,8 @@
     {% if not p.as_of %}
     <div class="card-x">אין עדיין היסטוריה מתוארכת. טען דוחות דרך "📚 טעינת היסטוריה" בדף הפרויקטים.</div>
     {% else %}
+    {% import '_fc_chance.html' as ffc with context %}
+    {% if fc_chance %}{{ ffc.portfolio(fc_chance) }}{% endif %}
 
     <div class="card-x">
         <div class="sub mb-1">נכון לדוח <strong style="color:var(--text-1)">{{ p.as_of|il_date }}</strong>

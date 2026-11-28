@@ -300,6 +300,9 @@
             <div class="da-dials" id="da-dials"></div>
         </div>
 
+        {% import '_fc_chance.html' as ffc with context %}
+        {% if fc_chance %}{{ ffc.portfolio(fc_chance, '🎯 סיכוי לעמוד ב-FC — האם הזמן שנותר מספיק') }}{% endif %}
+
         <section class="da-panel" data-build="pipe">
             <h2><span class="ix">01</span>הדרך לחשמול — איפה הזמן דולף</h2>
             <p class="lead">כל תחנה היא שלב בדרך. המספר הוא כמה חודשים זז יעד החשמול לכל שנה שפרויקט שוהה בשלב. ככל שהשלב דולף יותר, הזרם בו איטי יותר והטפטוף חזק יותר. לחיצה על שלב פותחת את הפרויקטים שמאחוריו.</p>
