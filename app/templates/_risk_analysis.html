@@ -244,14 +244,16 @@
 
     function all() { gauge(); waffle(); scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); }
     // draw when the section scrolls into view, so the motion is seen
-    const sec = $('risks');
+    const sec = $('risks'); let drawn = false;
+    const once = () => { if (!drawn) { drawn = true; all(); } };
     if ('IntersectionObserver' in window && MOTION) {
-        const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); all(); } }, { threshold: .08 });
+        const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); once(); } }, { threshold: .08 });
         io.observe(sec);
-    } else all();
+        setTimeout(once, 2500);   // a page in the background never reports intersecting — draw anyway
+    } else once();
     list();
     if (location.hash === '#risks') setTimeout(() => sec.scrollIntoView({ behavior: MOTION ? 'smooth' : 'auto' }), 300);
-    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
+    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!drawn) return; scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
 })();
 </script>
 {% endif %}
