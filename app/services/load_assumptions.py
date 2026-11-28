@@ -1,0 +1,277 @@
+"""הנחות יסוד לניתוח עומסים — stage durations and the resources each stage needs.
+
+One row per (project type × station type × stage); station "" = every station
+of that project type. A duration is shown three ways: COMPUTED from the weekly
+history (stage runs seen from entry to exit — `load_baseline._segments` over
+the engine's `canonical_snaps`), MANUAL (a person's value, with who and why),
+and EFFECTIVE (the one the load engine will use, with where it came from).
+
+Effective, first that exists (user decision 2026-11-28: computed + manual):
+    manual for type×station → manual for type → computed type×station (n ≥ MIN_N)
+    → computed type (n ≥ MIN_N) → computed for the stage over all types (n ≥ MIN_N)
+    → missing (never a guess).
+
+Computed durations are a LOWER bound in spirit: ~8 months of history see the
+short stages end far more often than the long ones (planning). Open runs are
+reported as "לפחות N ימים" next to the median.
+
+Codes come from their owners — project type: lessons_project_link.TYPE_LABELS,
+station: project_visual.STATION_LABELS, stage: stage_sectors. `load` is the only
+DB read; `computed` / `effective` / `table` are pure; the writers log every
+change in load_assumption_changes.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from statistics import median
+from typing import Any
+
+import pandas as pd
+from sqlalchemy import delete, select, text
+
+from app.models import LoadAssumptionChange, LoadDuration, LoadRequirement, LoadResource
+from app.services import lessons_project_link as lpl
+from app.services import load_baseline as lb
+from app.services import pattern_service as ps
+from app.services import project_visual as pv
+from app.services import stage_sectors as ss
+
+MIN_N = 5
+MONTH_DAYS = 30.44
+ALL = ""                                   # station "" = every station of the type
+TYPES = lpl.TYPE_LABELS
+STATIONS = pv.STATION_LABELS
+KINDS = {"internal": "עובד פנימי", "contractor": "קבלן", "equipment": "ציוד"}
+SOURCES = {"manual": "ידני", "manual_type": "ידני — לכל התחנות", "computed": "מחושב",
+           "computed_type": "מחושב — לכל התחנות", "computed_all": "מחושב — כל סוגי הפרויקט", "missing": "חסר"}
+
+
+def stages_for(project_type: str) -> tuple[str, ...]:
+    """The stages a project of this type passes through (the storage agreement first for storage)."""
+    if project_type == lpl.ENERGY_STORAGE_TYPE:
+        return (ss.ENERGY_STORAGE, *ss.STAGE_ORDER)
+    return ss.STAGE_ORDER
+
+
+# ---------------------------------------------------------------- loading
+
+_LINKS_SQL = text("""
+    SELECT shan_project_identifier AS identifier, project_type AS l_type, station_type,
+           COALESCE(station_type_set, true) AS station_set
+    FROM lessons.projects WHERE shan_project_identifier IS NOT NULL AND shan_project_identifier <> ''
+""")
+
+
+async def load(session) -> dict[str, Any]:
+    frames = await ps.load_frames(session)
+    links = {r["identifier"]: dict(r) for r in (await session.execute(_LINKS_SQL)).mappings().all()}
+    manual = {(d.project_type, d.station_type or ALL, d.stage): d
+              for d in (await session.execute(select(LoadDuration))).scalars().all()}
+    resources = (await session.execute(select(LoadResource).order_by(LoadResource.name))).scalars().all()
+    reqs = (await session.execute(select(LoadRequirement))).scalars().all()
+    return {"frames": frames, "links": links, "manual": manual, "resources": resources, "requirements": reqs}
+
+
+def project_class(frames: ps.Frames, links: dict[str, dict[str, Any]]) -> dict[Any, tuple[str | None, str]]:
+    """project_id → (project type, station type or ALL). Type: the lessons
+    module's when linked, else the file's reading (`master_type`). Station: the
+    one a person chose; a mobility project is a mobile substation. Pure."""
+    snaps = frames.snaps
+    last_stage: dict[Any, Any] = {}
+    if not snaps.empty:
+        for pid, stage in snaps.sort_values("snapshot_date").groupby("project_id")["stage"].last().items():
+            last_stage[pid] = stage
+    out: dict[Any, tuple[str | None, str]] = {}
+    for r in frames.projects.to_dict("records"):
+        link = links.get(r["identifier"])
+        ptype = (link or {}).get("l_type") or lpl.master_type(
+            {"stage": last_stage.get(r["project_id"]), "project_type": r.get("project_type")})
+        station = ALL
+        if link and link.get("station_set") and link.get("station_type"):
+            station = link["station_type"]
+        elif ptype == "mobility":
+            station = "mobile_substation"
+        out[r["project_id"]] = (ptype, station)
+    return out
+
+
+def computed(frames: ps.Frames, classes: dict[Any, tuple[str | None, str]]) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """(type, station, stage) → {n, median_days, open, open_max_days} at three
+    levels: type×station, (type, ALL) and (ALL, ALL). Pure."""
+    snaps = ps.canonical_snaps(frames.snaps) if not frames.snaps.empty else pd.DataFrame()
+    done: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    open_: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    for run in (lb._segments(snaps) if len(snaps) else []):
+        ptype, station = classes.get(run["project_id"], (None, ALL))
+        stage = run["stage"]
+        keys = [(ALL, ALL, stage)]
+        if ptype:
+            keys.append((ptype, ALL, stage))
+            if station != ALL:
+                keys.append((ptype, station, stage))
+        for k in keys:
+            (done if run["complete"] else open_)[k].append(int(run["days"]))
+    out = {}
+    for k in set(done) | set(open_):
+        d, o = done.get(k, []), open_.get(k, [])
+        out[k] = {"n": len(d), "median_days": round(median(d)) if d else None,
+                  "open": len(o), "open_max_days": max(o) if o else None}
+    return out
+
+
+def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) -> dict[str, Any]:
+    """The duration the load engine uses, and where it came from. Pure."""
+    own = station != ALL
+    for source, key in ((("manual", (ptype, station, stage)),) if own else ()) + (
+            ("manual_type" if own else "manual", (ptype, ALL, stage)),):
+        m = manual.get(key)
+        if m is not None and getattr(m, "manual_days", None) is not None:
+            return {"days": m.manual_days, "source": source, "n": None}
+    for source, key in ((("computed", (ptype, station, stage)),) if own else ()) + (
+            ("computed_type" if own else "computed", (ptype, ALL, stage)), ("computed_all", (ALL, ALL, stage))):
+        c = comp.get(key)
+        if c and c["n"] >= MIN_N and c["median_days"] is not None:
+            return {"days": c["median_days"], "source": source, "n": c["n"]}
+    return {"days": None, "source": "missing", "n": None}
+
+
+def months(days: int | float | None) -> float | None:
+    return None if days is None else round(days / MONTH_DAYS, 1)
+
+
+def table(ptype: str, station: str, manual: dict, comp: dict, reqs: list[Any]) -> list[dict[str, Any]]:
+    """The rows the page draws for one project type × station. Pure."""
+    by_stage: dict[str, dict[int, float]] = defaultdict(dict)
+    for q in reqs:
+        if q.project_type == ptype and (q.station_type or ALL) == station:
+            by_stage[q.stage][q.resource_id] = q.quantity
+    rows = []
+    for stage in stages_for(ptype):
+        own = comp.get((ptype, station, stage)) or {}
+        m = manual.get((ptype, station, stage))
+        eff = effective(ptype, station, stage, manual, comp)
+        rows.append({
+            "stage": stage, "sectors": [ss.SECTORS[s] for s in ss.STAGE_SECTORS.get(stage, ())],
+            "computed_months": months(own.get("median_days")), "n": own.get("n", 0),
+            "open": own.get("open", 0), "open_max_months": months(own.get("open_max_days")),
+            "manual_months": months(m.manual_days) if m and m.manual_days is not None else None,
+            "note": m.note if m else None, "updated_by": m.updated_by if m else None,
+            "effective_months": months(eff["days"]), "source": eff["source"], "source_n": eff["n"],
+            "requirements": by_stage.get(stage, {}),
+        })
+    return rows
+
+
+def coverage(manual: dict, comp: dict) -> dict[str, dict[str, int]]:
+    """Per project type: how many stages have an effective duration (station ALL). Pure."""
+    out = {}
+    for ptype in TYPES:
+        st = stages_for(ptype)
+        have = sum(1 for s in st if effective(ptype, ALL, s, manual, comp)["days"] is not None)
+        out[ptype] = {"have": have, "total": len(st)}
+    return out
+
+
+# ---------------------------------------------------------------- writers (admin)
+
+def _valid_key(ptype: str, station: str, stage: str) -> str | None:
+    if ptype not in TYPES:
+        return "סוג פרויקט לא מוכר"
+    if station != ALL and station not in STATIONS:
+        return "סוג תחנה לא מוכר"
+    if stage not in stages_for(ptype):
+        return "שלב לא מוכר"
+    return None
+
+
+def _log(session, entity: str, key: dict, old: Any, new: Any, by: str) -> None:
+    session.add(LoadAssumptionChange(entity=entity, key=key, old_value=old, new_value=new, changed_by=by))
+
+
+async def set_duration(session, by: str, ptype: str, station: str, stage: str,
+                       months_value: float | None, note: str | None) -> str | None:
+    if (err := _valid_key(ptype, station, stage)) is not None:
+        return err
+    if months_value is not None and not (0 < months_value <= 120):
+        return "משך בחודשים: בין 0 ל-120"
+    days = None if months_value is None else round(months_value * MONTH_DAYS)
+    row = (await session.execute(select(LoadDuration).where(
+        LoadDuration.project_type == ptype, LoadDuration.station_type == station,
+        LoadDuration.stage == stage))).scalar_one_or_none()
+    old = row.manual_days if row else None
+    if row is None:
+        if days is None:
+            return None
+        session.add(LoadDuration(project_type=ptype, station_type=station, stage=stage,
+                                 manual_days=days, note=note or None, updated_by=by))
+    else:
+        row.manual_days, row.note, row.updated_by = days, (note or None), by
+    _log(session, "duration", {"type": ptype, "station": station, "stage": stage}, old, days, by)
+    return None
+
+
+async def add_resource(session, by: str, name: str, kind: str, unit: str) -> str | None:
+    name = " ".join((name or "").split())
+    if not name:
+        return "שם משאב ריק"
+    if kind not in KINDS:
+        return "סוג משאב לא מוכר"
+    if (await session.execute(select(LoadResource).where(LoadResource.name == name))).scalar_one_or_none():
+        return "משאב בשם הזה כבר קיים"
+    session.add(LoadResource(name=name, kind=kind, unit=" ".join((unit or "משרה").split()) or "משרה"))
+    _log(session, "resource", {"name": name}, None, {"kind": kind, "unit": unit}, by)
+    return None
+
+
+async def set_requirement(session, by: str, ptype: str, station: str, stage: str,
+                          resource_id: int, quantity: float | None) -> str | None:
+    if (err := _valid_key(ptype, station, stage)) is not None:
+        return err
+    if (await session.get(LoadResource, resource_id)) is None:
+        return "המשאב לא קיים"
+    if quantity is not None and not (0 <= quantity <= 1000):
+        return "כמות: בין 0 ל-1000"
+    where = (LoadRequirement.project_type == ptype, LoadRequirement.station_type == station,
+             LoadRequirement.stage == stage, LoadRequirement.resource_id == resource_id)
+    row = (await session.execute(select(LoadRequirement).where(*where))).scalar_one_or_none()
+    old = row.quantity if row else None
+    if quantity is None:
+        if row is not None:
+            await session.execute(delete(LoadRequirement).where(*where))
+    elif row is None:
+        session.add(LoadRequirement(project_type=ptype, station_type=station, stage=stage,
+                                    resource_id=resource_id, quantity=quantity, updated_by=by))
+    else:
+        row.quantity, row.updated_by = quantity, by
+    _log(session, "requirement", {"type": ptype, "station": station, "stage": stage, "resource": resource_id},
+         old, quantity, by)
+    return None
+
+
+def _num(v: Any) -> float | None:
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    return float(v)
+
+
+async def apply(session, user, body: dict[str, Any]) -> dict[str, Any]:
+    """One change from the page. {ok, error?}. Commits on success."""
+    by = (getattr(user, "username", None) or "").strip()
+    action = body.get("action")
+    station = str(body.get("station") or ALL)
+    if action == "duration":
+        err = await set_duration(session, by, str(body.get("type")), station, str(body.get("stage")),
+                                 _num(body.get("months")), body.get("note"))
+    elif action == "resource":
+        err = await add_resource(session, by, str(body.get("name") or ""), str(body.get("kind") or "internal"),
+                                 str(body.get("unit") or "משרה"))
+    elif action == "requirement":
+        err = await set_requirement(session, by, str(body.get("type")), station, str(body.get("stage")),
+                                    int(body["resource_id"]), _num(body.get("quantity")))
+    else:
+        return {"ok": False, "error": "פעולה לא מוכרת"}
+    if err:
+        await session.rollback()
+        return {"ok": False, "error": err}
+    await session.commit()
+    return {"ok": True}
