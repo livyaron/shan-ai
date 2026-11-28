@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from app.services import lessons_project_link as lpl
 from app.services import stage_sectors
 
 Test = Callable[[dict, "str | None"], bool]
@@ -61,6 +62,12 @@ def rows_for(key: str, rows: list[dict], as_of: str | None, exec_payload: dict |
             return (stage_sectors.SECTORS[sector], "הפרויקטים הפעילים שהשלב הנוכחי שלהם שייך למגזר",
                     [x for x in rows if sector in (x.get("sectors") or [])])
         return None
+    if key.startswith(TYPE_PREFIX):    # a project-type slice: same rule as the pie's count
+        t = key[len(TYPE_PREFIX):]
+        if t in TYPE_LABELS:
+            return (f"סוג פרויקט · {TYPE_LABELS[t]}", "הפרויקטים הפעילים מהסוג הזה (סוג בקובץ; שלב הסכם אגירה = אגירת אנרגיה)",
+                    [x for x in rows if type_of(x) == t])
+        return None
     if key.startswith(STAGE_PREFIX):   # a stage bar: stage:<group>:<stage>
         group, _, stage = key[len(STAGE_PREFIX):].partition(":")
         if group in STAGE_GROUPS:
@@ -80,6 +87,19 @@ def rows_for(key: str, rows: list[dict], as_of: str | None, exec_payload: dict |
 
 
 STAGE_PREFIX = "stage:"
+TYPE_PREFIX = "type:"
+# the pie by project type (user 2026-11-28): the lessons module's types, read the
+# way the module reads the file (lessons_project_link.master_type), plus the two
+# the module does not have
+PRE_MOBILITY, NO_TYPE = "pre_mobility", "none"
+TYPE_LABELS = {**lpl.TYPE_LABELS, PRE_MOBILITY: "קדם ניידות", NO_TYPE: "ללא סוג"}
+
+
+def type_of(x: dict) -> str:
+    """The project-type key of one engine row — the pie slice and its list both ask."""
+    if lpl.excluded({"project_type": x.get("project_type")}):
+        return PRE_MOBILITY
+    return lpl.master_type({"stage": x.get("stage"), "project_type": x.get("project_type")}) or NO_TYPE
 SECTOR_PREFIX = "sector:"
 # the three stage breakdowns (user, 2026-10-24): the substation road in its
 # order, and apart from it the energy-storage agreements and the ניידות
@@ -88,7 +108,7 @@ STAGE_GROUPS = {"road": "לפי שלב", "storage": "הסכם אגירת אנר�
 
 def stage_group(x: dict) -> str:
     """Which stage breakdown a project row is counted in — the bar and its list both ask."""
-    if (x.get("project_type") or "").strip() == stage_sectors.MOBILE_TYPE:
+    if lpl.project_type_for(x.get("project_type")) == "mobility":    # ניידות / ניידת — the file writes both
         return "mobile"
     if stage_sectors.normalize_stage(x["stage"]) == stage_sectors.ENERGY_STORAGE:
         return "storage"
@@ -122,6 +142,9 @@ def board(rows: list[dict], as_of: str | None, exec_payload: dict | None = None,
     cards = [{"key": key, "label": label, "help": help_,
               "count": sum(1 for x in rows if test(x, as_of))}
              for key, (label, help_, test) in ENGINE_KPIS.items()]
+    types: dict[str, int] = {}
+    for x in rows:
+        types[type_of(x)] = types.get(type_of(x), 0) + 1
     sectors = {k: 0 for k in stage_sectors.SECTORS}
     stages: dict[str, dict[str, int]] = {g: {} for g in STAGE_GROUPS}
     for x in rows:
@@ -137,6 +160,8 @@ def board(rows: list[dict], as_of: str | None, exec_payload: dict | None = None,
         "with_approved": sum(1 for x in rows if x.get("appr")),
         "file_cards": file_cards,
         "cards": cards,
+        # [key, label, count], biggest first — each project in exactly one slice
+        "types": [[k, TYPE_LABELS[k], n] for k, n in sorted(types.items(), key=lambda kv: -kv[1])],
         # per-sector, never summed: one stage belongs to two sectors
         "sectors": [[k, label, sectors[k]] for k, label in stage_sectors.SECTORS.items() if sectors[k]],
         # [stage, count, key of its list] — a bar is a link to /kpi/<key>
