@@ -95,8 +95,8 @@ def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
             out["type_mismatch"].append({**r, "expected": expected})
         elif expected is None and mobile and r.get("l_type") != MOBILITY:
             out["type_mismatch"].append({**r, "expected": MOBILITY})
-        if not r.get("station_set") and not mobile:
-            out["station"].append({**r, "hint": station_hint(r.get("name"))})
+        if not r.get("station_set"):
+            out["station"].append({**r, "hint": "mobile_substation" if mobile else station_hint(r.get("name"))})
     out["bad_link"] = list(bad_links)
     return out
 
