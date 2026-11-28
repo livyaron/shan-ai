@@ -171,6 +171,11 @@ def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
         if any(a < as_of for _, a, _ in windows[1:]):
             flags.append("squeezed")
         windows = squeezed
+    # the project is in its current stage TODAY: when the chain back from a far
+    # target would start later, the current stage absorbs the slack — it never
+    # drops out of the load between today and the chain's start
+    if windows and windows[0][0] == stage and windows[0][1] > as_of:
+        windows[0] = (stage, as_of, windows[0][2])
     start = target if pre else as_of
     for i, s in enumerate(post):
         length = left_now if (not pre and i == 0) else d[s]
