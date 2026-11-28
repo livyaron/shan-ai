@@ -30,8 +30,8 @@ def _frames() -> ps.Frames:
                      pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
 
 
-LINKS = pd.DataFrame([("P-1", "new_build", "closed"), ("P-9", "expansion", "open")],
-                     columns=["identifier", "l_type", "station_type"])
+LINKS = pd.DataFrame([("P-1", "new_build", "closed", False), ("P-9", "expansion", "open", True)],
+                     columns=["identifier", "l_type", "station_type", "station_set"])
 R = lb.compute(_frames(), LINKS, lessons_total=5)
 
 
@@ -40,6 +40,8 @@ def test_link_coverage():
     assert R["active_unlinked_by_file_type"] == {"הרחבה": 1}
     assert R["lessons_links_to_unknown_or_inactive"] == 1
     assert R["active_by_lessons_type_x_station"] == {"new_build": {"closed": 1}}
+    assert R["active_station_set_by_lessons_type"] == {"new_build": {"unset": 1}}
+    assert R["active_by_lessons_type_x_station_set_only"] == {}
 
 
 def test_complete_run_needs_entry_and_exit():
