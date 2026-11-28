@@ -47,19 +47,21 @@ def level(ratio: float | None, past: bool) -> str:
 def assess_one(p: dict[str, Any], as_of, dur) -> dict[str, Any] | None:
     """None when the project cannot be assessed (no FC, no type, unknown stage,
     or past energization). Pure."""
-    if not p.get("fc") or not p.get("ptype"):
+    target = p.get("fc") or p.get("dev")            # no FC → the development plan's date (load_engine)
+    if not target or not p.get("ptype"):
         return None
     pl = le.place(p, as_of, dur, "scaled")
     if pl["reason"] or pl.get("forward") is None:
         return None
     needed = (pl["forward"] - as_of).days
-    available = (p["fc"] - as_of).days
+    available = (target - as_of).days
     past = available < 0
     ratio = None if past else round(max(available, 1) / max(needed, 1), 2)
     defaulted = any(la.effective(p["ptype"], p.get("station") or la.ALL, s, *dur.args)["source"] == "default"
                     for s, _, _ in pl["windows"]) if hasattr(dur, "args") else None
     return {"identifier": p["identifier"], "name": p["name"], "stage": p["stage"], "ptype": p["ptype"],
-            "fc": p["fc"].isoformat(), "forward": pl["forward"].isoformat(),
+            "fc": target.isoformat(), "anchor": pl.get("anchor", "fc"), "forward": pl["forward"].isoformat(),
+            "compressed": pl.get("compressed"),
             "needed_months": round(needed / la.MONTH_DAYS, 1), "available_months": round(available / la.MONTH_DAYS, 1),
             "ratio": ratio, "p": 0.0 if past else chance(ratio), "level": level(ratio, past), "defaulted": defaulted}
 

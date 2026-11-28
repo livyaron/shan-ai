@@ -134,6 +134,7 @@
                     <button data-view="sector" class="on">מגזרים</button>
                     <button data-view="stage">שלבים</button>
                     <button data-view="resource">משאבים</button>
+                    <button data-view="resource_fc" title="המשאבים מוכפלים ביחס הדחיסה: שלב שנדחס לרבע מאורכו דורש פי 4">משאבים × דחיסה</button>
                 </div>
             </div>
         </div>
@@ -204,36 +205,21 @@
         <div class="mt-3" id="w-diff"></div>
     </div>
 
-    {% set late = result.late %}
-    <details class="card-x" {% if late %}open{% endif %}>
-        <summary><b>יעד לא מציאותי לפי ההנחות ({{ late|length }})</b></summary>
-        <div class="sub my-2">היום + מה שנשאר מהשלב הנוכחי + השלבים עד חשמול, יוצא מאוחר מהיעד ביותר מחודש. או שהיעד אופטימי — או שההנחות שגויות.</div>
-        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>יעד</th><th>לפי ההנחות</th><th>פער (חודשים)</th></tr>
-            {% for f in late %}
-            <tr><td><a href="/dashboard/projects/p/{{ f.identifier }}">{{ f.name }}</a></td><td>{{ f.stage }}</td>
-                <td class="n">{{ f.fc|il_date }}</td><td class="n">{{ f.forward|il_date }}</td><td class="n">{{ (f.late_days / 30.44)|round(1) }}</td></tr>
-            {% endfor %}
-        </table>
-    </details>
-
-    <details class="card-x" {% if result.unplaced %}open{% endif %}>
-        <summary><b>לא נכללים בגרף ({{ result.unplaced|length }})</b></summary>
-        <div class="sub my-2">לא נכנסים לגרף. השלמה: משך חסר — בהנחות היסוד; שלב או יעד — בקובץ האב.</div>
-        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>סיבה</th><th>שלבים בלי משך</th></tr>
-            {% for u in result.unplaced|sort(attribute='reason') %}
-            <tr><td><a href="/dashboard/projects/p/{{ u.identifier }}">{{ u.name }}</a></td><td>{{ u.stage or '—' }}</td>
-                <td>{{ reasons[u.reason] }}</td><td class="hint">{{ u.missing|join(' · ') }}</td></tr>
-            {% endfor %}
-        </table>
-    </details>
-    {% set late = result.late %}
-    <details class="card-x" {% if late %}open{% endif %}>
-        <summary><b>יעד לא מציאותי לפי ההנחות ({{ late|length }})</b></summary>
-        <div class="sub my-2">היום + מה שנשאר מהשלב הנוכחי + השלבים עד חשמול, יוצא מאוחר מהיעד ביותר מחודש. או שהיעד אופטימי — או שההנחות שגויות.</div>
-        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>יעד</th><th>לפי ההנחות</th><th>פער (חודשים)</th></tr>
-            {% for f in late %}
-            <tr><td><a href="/dashboard/projects/p/{{ f.identifier }}">{{ f.name }}</a></td><td>{{ f.stage }}</td>
-                <td class="n">{{ f.fc|il_date }}</td><td class="n">{{ f.forward|il_date }}</td><td class="n">{{ (f.late_days / 30.44)|round(1) }}</td></tr>
+    {% set comp = result.compressed %}
+    <details class="card-x" {% if comp %}open{% endif %}>
+        <summary><b>שיבוץ דחוס לפי FC ({{ comp|length }}){% if result.dev_anchor %} · {{ result.dev_anchor }} לפי תוכנית הפיתוח (אין FC){% endif %}</b></summary>
+        <div class="sub my-2">⚠️ <b>FC-constrained — לא תחזית הנדסית.</b> המשכים שנותרו לפי הנחות היסוד ארוכים מהזמן עד ה-FC, ולכן כל השלבים נדחסו באותו יחס: מהיום, לפי הסדר, והשלב האחרון מסתיים ב-FC. לחיצה על שורה פותחת את השלבים — משך מקורי, משך אחרי דחיסה ותאריכים.</div>
+        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>עוגן</th><th>סיום (FC)</th><th>חודשים עד העוגן</th><th>נדרש לפי ההנחות</th><th>יחס דחיסה</th></tr>
+            {% for c in comp %}
+            <tr class="c-row" data-i="{{ loop.index0 }}" style="cursor:pointer"><td><a href="/dashboard/projects/p/{{ c.identifier }}">{{ c.name }}</a></td><td>{{ c.stage }}</td>
+                <td>{{ 'תוכנית פיתוח' if c.anchor == 'dev' else 'FC' }}</td><td class="n">{{ c.target|il_date }}</td>
+                <td class="n">{{ (c.available_days / 30.44)|round(1) }}</td><td class="n">{{ (c.needed_days / 30.44)|round(1) }}</td>
+                <td class="n" style="color:{{ '#ff8a8d' if c.ratio < 0.5 else ('#f0c35a' if c.ratio < 0.8 else 'inherit') }}">{{ c.ratio }}</td></tr>
+            <tr class="c-det" data-i="{{ loop.index0 }}" hidden><td colspan="7">
+                <table class="t" style="margin:.2rem 0 .5rem"><tr><th>שלב</th><th>משך מקורי (ח׳)</th><th>אחרי דחיסה (ח׳)</th><th>התחלה</th><th>סיום</th></tr>
+                    {% for x in c.stages %}<tr><td>{{ x.stage }}</td><td class="n">{{ (x.orig_days / 30.44)|round(1) }}</td><td class="n">{{ (x.days / 30.44)|round(1) }}</td>
+                        <td class="n">{{ x.start|il_date }}</td><td class="n">{{ x.end|il_date }}</td></tr>{% endfor %}
+                </table></td></tr>
             {% endfor %}
         </table>
     </details>
@@ -258,7 +244,7 @@
     const MONTHS = {{ months|tojson }}, AS_OF = {{ as_of.isoformat()|tojson }}, BASE = {{ result.series|tojson }};
     const FCM = {{ fc_months|tojson }}, TYPE_LABEL = {{ type_labels|tojson }};
     const TARGETS = {{ result.targets|tojson }}, RES = {{ resources|tojson }}, SAVED = {{ saved|tojson }};
-    const INFO = { placed: {{ result.placed }}, total: {{ total }}, defaulted: {{ result.defaulted }}, late: {{ result.late|length }}, unplaced: {{ result.unplaced|length }} };
+    const INFO = { placed: {{ result.placed }}, total: {{ total }}, defaulted: {{ result.defaulted }}, late: {{ result.compressed|length }}, unplaced: {{ result.unplaced|length }} };
     const URL = "/dashboard/projects/load/scenario";
     const MOTION = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const NS = "http://www.w3.org/2000/svg";
@@ -268,7 +254,8 @@
     const SECTOR_ORDER = ["מגזר תכנון", "מגזר פיקוח", "מגזר ביצוע", "ניהול פרויקטים", "ללא סטטוס"];
     const STAGE_ORDER = ["הקפאת תכולה", "הקפאת תצורה", "תכנון", "קבלת היתר", "בחירת קבלן", "לקראת ביצוע", "עבודה אזרחית", "עבודה אזרחית והרכבות", "הרכבה חשמלית", "הרכבה חשמלית ובדיקות", "בדיקות", "טופס 4", "הסכם- אגירת אנרגיה"];
     const HINTS = { sector: 'פרויקטים בכל מגזר, לפי השלב. "עבודה אזרחית והרכבות" שייך לפיקוח וגם לביצוע — אין לחבר בין הגרפים.',
-                    stage: "פרויקטים בכל שלב.", resource: "כמה מכל משאב נדרש בכל חודש — אחוז משרה מוצג כאנשים במשרה מלאה (250% = 2.5)." };
+                    stage: "פרויקטים בכל שלב.", resource: "כמה מכל משאב נדרש בכל חודש — אחוז משרה מוצג כאנשים במשרה מלאה (250% = 2.5).",
+                    resource_fc: "אותם משאבים, מוכפלים ביחס הדחיסה של כל פרויקט שנדחס לפי FC — אותה עבודה בפחות זמן. ההשוואה ל\"משאבים\" היא המחיר של עמידה ב-FC." };
     const reportIdx = Math.max(0, MONTHS.findIndex(function (m) { return m.slice(0, 7) === AS_OF.slice(0, 7); }));
     let view = "sector", scen = null, scenTargets = null, changes = [], lastDiff = null, cards = [];
     function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
@@ -283,7 +270,7 @@
             .map(function (y) { const r = runs[y]; return { year: y, pos: (r[0] + r[r.length - 1]) / 2 }; });
     }
     function r1(v) { return Math.round(v * 10) / 10; }
-    function label(k) { return view === "resource" ? (RES[k] || ("משאב " + k)) : k; }
+    function label(k) { return view.indexOf("resource") === 0 ? (RES[k] || ("משאב " + k)) : k; }
     function colorOf(k) { return view === "sector" ? css(SECTOR_COLOR[k] || "--s1") : css("--s1"); }
     function keys() {
         const src = Object.assign({}, BASE[view] || {}, scen ? scen[view] || {} : {});
@@ -326,7 +313,7 @@
         const box = document.getElementById("multi"); clear(box); cards = [];
         document.getElementById("view-hint").textContent = HINTS[view];
         const ks = keys();
-        if (!ks.length) { h("div", "hint", view === "resource" ? "אין עדיין משאבים עם כמויות בהנחות היסוד." : "אין נתונים.", box); return; }
+        if (!ks.length) { h("div", "hint", view.indexOf("resource") === 0 ? "אין עדיין משאבים עם כמויות בהנחות היסוד." : "אין נתונים.", box); return; }
         ks.forEach(function (k, n) {
             const base = (BASE[view] || {})[k] || MONTHS.map(function () { return 0; }), sc = scen ? (scen[view] || {})[k] : null;
             const col = colorOf(k);
@@ -334,7 +321,7 @@
             const top = h("div", "top", undefined, card), nm = h("div", "nm", undefined, top);
             const sw = h("i", "", undefined, nm); sw.style.background = col; h("span", "", label(k), nm);
             const now = h("div", "now", undefined, top), nb = h("b", "n", "0", now); h("span", "", "עכשיו · " + fm(MONTHS[reportIdx]), now);
-            countUp(nb, base[reportIdx] || 0, view === "resource");
+            countUp(nb, base[reportIdx] || 0, view.indexOf("resource") === 0);
             const fut = base.slice(reportIdx + 1, reportIdx + 25), pk = Math.max.apply(null, fut.map(function (v) { return v || 0; }).concat([0]));
             const pi = fut.findIndex(function (v) { return v === pk; });
             const meta = h("div", "meta", undefined, card);
@@ -406,7 +393,7 @@
             { lab: "פרויקטים בגרף", val: INFO.placed, small: "מתוך " + INFO.total, foot: INFO.defaulted ? INFO.defaulted + " נשענים גם על ברירת מחדל" : "כל המשכים מאושרים", warn: INFO.defaulted, color: "--s1" },
             { lab: "⚡ חשמולים ב-12 החודשים הבאים", val: tg.reduce(function (a, v) { return a + v; }, 0), foot: "לפי החודש", spark: tg, color: "--s3" },
             { lab: "שיא עומס בביצוע", val: pk, small: pk ? "ב-" + fm(MONTHS[reportIdx + 1 + pi]) : "", foot: "פרויקטים במקביל, 24 החודשים הבאים", spark: fut, color: "--s2" },
-            { lab: "יעד לא מציאותי לפי ההנחות", val: INFO.late, foot: INFO.unplaced + " לא נכללים בגרף", color: "--s8" },
+            { lab: "נדחסו לפי FC", val: INFO.late, foot: INFO.unplaced + " לא נכללים בגרף", color: "--s8" },
         ];
         items.forEach(function (it, n) {
             const k = h("div", "kpi", undefined, box); k.style.setProperty("--i", n);
@@ -534,6 +521,10 @@
         });
     }
     function redraw() { drawMulti(); drawFc(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
+    document.querySelectorAll("tr.c-row").forEach(function (r) {
+        r.addEventListener("click", function (ev) { if (ev.target.tagName === "A") return;
+            const d = document.querySelector('tr.c-det[data-i="' + r.dataset.i + '"]'); if (d) d.hidden = !d.hidden; });
+    });
     document.querySelectorAll("#views button").forEach(function (b) {
         b.addEventListener("click", function () { document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.view; drawMulti(); drawHeat(); renderDiff(); });
     });
