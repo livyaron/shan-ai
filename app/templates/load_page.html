@@ -134,7 +134,7 @@
                     <button data-view="sector" class="on">מגזרים</button>
                     <button data-view="stage">שלבים</button>
                     <button data-view="resource">משאבים</button>
-                    <button data-view="resource_fc" title="המשאבים מוכפלים ביחס הדחיסה: שלב שנדחס לרבע מאורכו דורש פי 4">משאבים × דחיסה</button>
+                    <button data-view="resource_fc" title="המשאבים מוכפלים ביחס הדחיסה, עד פי 2">משאבים × דחיסה</button>
                 </div>
             </div>
         </div>
@@ -255,7 +255,7 @@
     const STAGE_ORDER = ["הקפאת תכולה", "הקפאת תצורה", "תכנון", "קבלת היתר", "בחירת קבלן", "לקראת ביצוע", "עבודה אזרחית", "עבודה אזרחית והרכבות", "הרכבה חשמלית", "הרכבה חשמלית ובדיקות", "בדיקות", "טופס 4", "הסכם- אגירת אנרגיה"];
     const HINTS = { sector: 'פרויקטים בכל מגזר, לפי השלב. "עבודה אזרחית והרכבות" שייך לפיקוח וגם לביצוע — אין לחבר בין הגרפים.',
                     stage: "פרויקטים בכל שלב.", resource: "כמה מכל משאב נדרש בכל חודש — אחוז משרה מוצג כאנשים במשרה מלאה (250% = 2.5).",
-                    resource_fc: "אותם משאבים, מוכפלים ביחס הדחיסה של כל פרויקט שנדחס לפי FC — אותה עבודה בפחות זמן. ההשוואה ל\"משאבים\" היא המחיר של עמידה ב-FC." };
+                    resource_fc: "אותם משאבים, מוכפלים ביחס הדחיסה של כל פרויקט שנדחס לפי FC (אותה עבודה בפחות זמן), עד פי 2 לכל היותר. ההשוואה ל\"משאבים\" היא המחיר של עמידה ב-FC." };
     const reportIdx = Math.max(0, MONTHS.findIndex(function (m) { return m.slice(0, 7) === AS_OF.slice(0, 7); }));
     let view = "sector", scen = null, scenTargets = null, changes = [], lastDiff = null, cards = [];
     function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
