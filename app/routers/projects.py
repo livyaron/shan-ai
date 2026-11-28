@@ -612,6 +612,73 @@ async def data_check_action(
         return JSONResponse({"ok": False, "error": "בקשה לא תקינה"}, status_code=400)
 
 
+@router.get("/load", response_class=HTMLResponse)
+async def load_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: monthly load (2026 actual + 3 years model) and the what-if scenarios (load_engine)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.models import LoadScenario
+    from app.services import load_assumptions as la
+    from app.services import load_engine as le
+    base = await le.snapshot(session)
+    result = le.run(base) if base["as_of"] else None
+    saved = (await session.execute(select(LoadScenario).order_by(LoadScenario.created_at.desc()).limit(30))).scalars().all()
+    return templates.TemplateResponse("load_page.html", {
+        "request": request, "current_user": current_user, "as_of": base["as_of"], "result": result,
+        "months": [m.isoformat() for m in base["months"]],
+        "projects": sorted(({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
+                             "fc": p["fc"].isoformat() if p.get("fc") else None} for p in base["projects"]),
+                           key=lambda p: p["name"]),
+        "resources": {str(r.id): f"{r.name} ({r.unit})" for r in base.get("resources") or []},
+        "reasons": le.REASONS, "saved": [{"id": s.id, "name": s.name, "as_of": s.as_of.isoformat() if s.as_of else None,
+                                          "changes": s.changes, "by": s.created_by} for s in saved],
+        "types": la.TYPES, "total": len(base["projects"]),
+    })
+
+
+@router.post("/load/scenario")
+async def load_scenario(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin: run a what-if (changes JSON) — or save it with a name. Never touches live data."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    if not (request.headers.get("content-type") or "").startswith("application/json"):
+        raise HTTPException(status_code=415)
+    import datetime as _dt
+    from app.models import LoadScenario
+    from app.services import load_engine as le
+    try:
+        body = await request.json()
+        changes = [c for c in (body.get("changes") or []) if isinstance(c, dict) and c.get("kind") in le.KINDS]
+        for c in changes:
+            c["months"] = int(c.get("months") or 0)
+            if c.get("from"):
+                c["from"] = _dt.date.fromisoformat(str(c["from"])[:10]).isoformat()
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"ok": False, "error": "בקשה לא תקינה"}, status_code=400)
+    base = await le.snapshot(session)
+    if base["as_of"] is None:
+        return JSONResponse({"ok": False, "error": "אין דוח שבועי טעון"})
+    if body.get("save"):
+        name = " ".join(str(body.get("name") or "").split())[:200]
+        if not name or not changes:
+            return JSONResponse({"ok": False, "error": "לתרחיש שנשמר צריך שם ולפחות שינוי אחד"})
+        session.add(LoadScenario(name=name, as_of=base["as_of"], changes=changes,
+                                 created_by=(current_user.username or "").strip()))
+        await session.commit()
+        return JSONResponse({"ok": True, "saved": True})
+    baseline, scenario = le.run(base), le.run(base, changes)
+    return JSONResponse({"ok": True, "series": scenario["series"], "diff": le.diff(baseline, scenario),
+                         "flagged": scenario["flagged"], "unplaced": scenario["unplaced"], "placed": scenario["placed"]})
+
+
 @router.get("/load/assumptions", response_class=HTMLResponse)
 async def load_assumptions_page(
     request: Request,

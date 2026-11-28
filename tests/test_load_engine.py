@@ -1,0 +1,109 @@
+"""load_engine — placement (backward from target + forward check), what-if, monthly series. Pure."""
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+from app.services import load_engine as le
+
+AS_OF = date(2026, 11, 25)
+DUR = {"לקראת ביצוע": 60, "עבודה אזרחית": 120, "הרכבה חשמלית": 90, "בדיקות": 30, "טופס 4": 30}
+
+
+def dur(ptype, station, stage):
+    return DUR.get(stage)
+
+
+def _p(ident="P-1", stage="עבודה אזרחית", fc=date(2027, 12, 31), elapsed=0, ptype="expansion"):
+    return {"pid": 1, "identifier": ident, "name": ident, "manager": None, "ptype": ptype, "station": "",
+            "stage": stage, "fc": fc, "elapsed": elapsed}
+
+
+def test_backward_from_target_and_after_energization_forward():
+    pl = le.place(_p(), AS_OF, dur)
+    assert pl["reason"] is None and pl["flags"] == []
+    stages = [w[0] for w in pl["windows"]]
+    assert stages[:3] == ["עבודה אזרחית", "הרכבה חשמלית", "בדיקות"] and stages[-1] == "טופס 4"
+    bd = next(w for w in pl["windows"] if w[0] == "בדיקות")
+    assert bd[2] == date(2027, 12, 31) and bd[1] == date(2027, 12, 1)
+    t4 = pl["windows"][-1]
+    assert t4[1] == date(2027, 12, 31) and t4[2] == date(2028, 1, 30)
+
+
+def test_forward_check_flags_an_unreachable_target():
+    pl = le.place(_p(fc=date(2027, 1, 31)), AS_OF, dur)           # needs 120+90+30 days from today
+    assert "late_vs_target" in pl["flags"] and pl["late_days"] == (AS_OF + timedelta(days=240) - date(2027, 1, 31)).days
+    assert all(w[1] >= AS_OF for w in pl["windows"])                # nothing placed in the past
+    assert "squeezed" in pl["flags"]
+
+
+def test_time_already_spent_in_the_stage_counts():
+    a = le.place(_p(fc=date(2027, 4, 1), elapsed=0), AS_OF, dur)
+    b = le.place(_p(fc=date(2027, 4, 1), elapsed=100), AS_OF, dur)
+    assert a["forward"] - b["forward"] == timedelta(days=100)
+
+
+def test_past_target_is_placed_forward():
+    pl = le.place(_p(fc=date(2026, 6, 1)), AS_OF, dur)
+    assert "past_due" in pl["flags"] and next(w for w in pl["windows"] if w[0] == "בדיקות")[2] == pl["forward"]
+
+
+def test_reasons_never_guess():
+    assert le.place(_p(fc=None), AS_OF, dur)["reason"] == "no_target"
+    assert le.place(_p(stage=""), AS_OF, dur)["reason"] == "stage_unknown"
+    miss = le.place(_p(stage="תכנון"), AS_OF, dur)
+    assert miss["reason"] == "missing_duration" and "תכנון" in miss["missing"]
+
+
+def test_changes_work_on_a_copy():
+    base = [_p("A"), _p("B"), _p("C")]
+    out, freezes = le.apply_changes(base, [{"identifier": "A", "kind": "delay", "months": 6},
+                                           {"identifier": "B", "kind": "cancel"},
+                                           {"identifier": "C", "kind": "freeze", "months": 3, "from": "2027-03-01"},
+                                           {"identifier": "Z", "kind": "delay", "months": 1}], AS_OF)
+    assert [p["identifier"] for p in out] == ["A", "C"]
+    assert out[0]["fc"] == date(2027, 12, 31) + timedelta(days=183) and base[0]["fc"] == date(2027, 12, 31)
+    assert freezes["C"] == {"from": date(2027, 3, 1), "days": 91}
+
+
+def test_freeze_cuts_and_shifts():
+    w = [("x", date(2027, 1, 1), date(2027, 5, 1)), ("y", date(2027, 5, 1), date(2027, 6, 1))]
+    out = le.freeze_windows(w, date(2027, 3, 1), 30)
+    assert out == [("x", date(2027, 1, 1), date(2027, 3, 1)), ("x", date(2027, 3, 31), date(2027, 5, 31)),
+                   ("y", date(2027, 5, 31), date(2027, 7, 1))]
+
+
+def _base(projects):
+    months = le.months_between(date(2026, 10, 1), date(2028, 3, 1))
+    req = le._req_lookup([SimpleNamespace(project_type="expansion", station_type="", stage="עבודה אזרחית",
+                                          resource_id=7, quantity=0.5)])
+    return {"as_of": AS_OF, "projects": projects, "months": months, "manual": {}, "computed": {}, "req": req,
+            "actual": {date(2026, 10, 1): [("expansion", "", "עבודה אזרחית"), ("expansion", "", "עבודה אזרחית והרכבות")]}}
+
+
+def test_series_actual_then_model_and_sectors(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    base = _base([_p()])
+    r = le.run(base)
+    sec = r["series"]["sector"]
+    assert sec["מגזר פיקוח"][0] == 2 and sec["מגזר ביצוע"][0] == 1   # actual, the joint stage counts in both
+    i = base["months"].index(date(2027, 12, 1))
+    assert r["series"]["stage"]["בדיקות"][i] == 1                    # model: testing in Dec 2027
+    assert r["series"]["resource"]["7"][0] == 0.5
+
+
+def test_scenario_diff_moves_load(monkeypatch):
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": DUR.get(st), "source": "x", "n": None})
+    base = _base([_p()])
+    a, b = le.run(base), le.run(base, [{"identifier": "P-1", "kind": "delay", "months": 3}])
+    d = le.diff(a, b)["stage"]["בדיקות"]
+    months = base["months"]
+    assert d[months.index(date(2027, 12, 1))] == -1 and d[months.index(date(2028, 3, 1))] == 1
+    assert le.run(base, [{"identifier": "P-1", "kind": "cancel"}])["placed"] == 0
+
+
+def test_combined_and_storage_stages_resume_the_road():
+    assert le.remaining("עבודה אזרחית והרכבות") == ["עבודה אזרחית והרכבות", "בדיקות", "טופס 4"]
+    assert le.remaining("הסכם- אגירת אנרגיה") == ["הסכם- אגירת אנרגיה", "טופס 4"]
+    assert le.remaining("ללא") is None
+    d = {**DUR, "הסכם- אגירת אנרגיה": 365}
+    pl = le.place(_p(stage="הסכם- אגירת אנרגיה", ptype="energy_storage"), AS_OF, lambda a, b, s: d.get(s))
+    assert pl["windows"][0][0] == "הסכם- אגירת אנרגיה" and pl["windows"][0][2] == date(2027, 12, 31)

@@ -1039,3 +1039,15 @@ class LoadAssumptionChange(Base):
     new_value  = Column(JSON, nullable=True)
     changed_by = Column(String(255), nullable=True)
     changed_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class LoadScenario(Base):
+    """A saved what-if: changes on top of the baseline of one report date (load_engine)."""
+    __tablename__ = "load_scenarios"
+
+    id         = Column(Integer, primary_key=True)
+    name       = Column(String(200), nullable=False)
+    as_of      = Column(Date, nullable=True)            # the report date the scenario was built on
+    changes    = Column(JSON, nullable=False)           # [{identifier, kind: delay|freeze|cancel, months, from}]
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

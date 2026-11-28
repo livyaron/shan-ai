@@ -1,0 +1,330 @@
+"""מנוע עומסים — each project's remaining stages on the calendar, month by month,
+and the same with a what-if scenario on top.
+
+Placement (user decision 2026-11-28, option ג):
+    BACKWARD from the forecast energization date: the stages up to and including
+    ENERGIZE_STAGE end on the target, laid out backward with the effective
+    durations (load_assumptions.effective); stages after it (טופס 4) follow it.
+    FORWARD check: today + what is left of the current stage + the following
+    stages up to energization. Later than the target by more than
+    TOLERANCE_DAYS → flag `late_vs_target` (the assumptions say the target cannot
+    be met). A target already past → placed forward (flag `past_due`). A stage
+    that would start before today is squeezed to start today (flag `squeezed`).
+    No target / unknown stage / a stage with no duration → not placed, with the
+    reason — never a guess.
+
+Months before the report month are ACTUAL (the last report of each month, from
+the engine's canonical snapshots); the report month onward is the MODEL.
+A project counts in a month when its window covers the 15th. Sector series
+come from stage_sectors and are never summed (עבודה אזרחית והרכבות is in two).
+
+What-if changes (`apply_changes`, pure, on a copy): delay (target + N months),
+freeze (no load from month F for N months, everything after moves N months),
+cancel (out of the load). The live data is never touched.
+`snapshot` builds the inputs (one DB read through load_assumptions.load);
+everything else is pure.
+"""
+from __future__ import annotations
+
+import copy
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Any
+
+import pandas as pd
+
+from app.services import load_assumptions as la
+from app.services import pattern_service as ps
+from app.services import stage_sectors as ss
+
+ENERGIZE_STAGE = "בדיקות"
+# The road a project travels (user order 2026-10-24). A combined stage stands
+# for the steps it covers: after it the road resumes past the last one.
+PATH: tuple[str, ...] = ("הקפאת תכולה", "הקפאת תצורה", "תכנון", "קבלת היתר", "בחירת קבלן", "לקראת ביצוע",
+                         "עבודה אזרחית", "הרכבה חשמלית", "בדיקות", "טופס 4")
+COVERS = {"עבודה אזרחית והרכבות": "הרכבה חשמלית", "הרכבה חשמלית ובדיקות": "בדיקות",
+          ss.ENERGY_STORAGE: "בדיקות"}      # a storage agreement runs to energization
+
+
+def remaining(stage: str) -> list[str] | None:
+    """The stages still ahead, the current one first. None for a stage off the road. Pure."""
+    if stage in PATH:
+        return list(PATH[PATH.index(stage):])
+    if stage in COVERS:
+        return [stage, *PATH[PATH.index(COVERS[stage]) + 1:]]
+    return None
+
+
+def _energizes(stage: str) -> bool:
+    return stage == ENERGIZE_STAGE or COVERS.get(stage) == ENERGIZE_STAGE
+TOLERANCE_DAYS = 30
+HORIZON_MONTHS = 36
+FIRST_MONTH = date(2026, 1, 1)
+MID = 15
+KINDS = ("delay", "freeze", "cancel")
+REASONS = {"no_target": "אין יעד חשמול בתאריך", "stage_unknown": "שלב לא מוכר / ריק",
+           "missing_duration": "חסר משך בהנחות היסוד"}
+
+
+def _month_start(d: date) -> date:
+    return date(d.year, d.month, 1)
+
+
+def add_months(d: date, n: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    return date(d.year + y, m + 1, 1)
+
+
+def months_between(first: date, last: date) -> list[date]:
+    out, m = [], _month_start(first)
+    while m <= last:
+        out.append(m)
+        m = add_months(m, 1)
+    return out
+
+
+def _days(months: float) -> int:
+    return round(months * la.MONTH_DAYS)
+
+
+# ---------------------------------------------------------------- inputs
+
+def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, Any]], date | None, pd.DataFrame]:
+    """The live projects at the last report (active, not finished), with type,
+    station, stage, forecast and days already spent in the stage. Pure."""
+    snaps = ps.canonical_snaps(frames.snaps) if not frames.snaps.empty else pd.DataFrame()
+    if snaps.empty:
+        return [], None, snaps
+    as_of = max(snaps["report_date"])
+    last = snaps[snaps["report_date"] == as_of].merge(frames.projects, on="project_id")
+    last = last[last["is_active"].astype(bool) & ~last["stage"].map(ss.is_closed)]
+    entered: dict[Any, date] = {}
+    for pid, g in snaps.sort_values("report_date").groupby("project_id"):
+        stages, dates = list(g["stage"]), list(g["report_date"])
+        i = len(stages) - 1
+        while i > 0 and stages[i - 1] == stages[-1]:
+            i -= 1
+        entered[pid] = dates[i]
+    out = []
+    for r in last.to_dict("records"):
+        ptype, station = classes.get(r["project_id"], (None, la.ALL))
+        fc = r.get("fc")
+        out.append({
+            "pid": r["project_id"], "identifier": r["identifier"], "name": r.get("name") or r["identifier"],
+            "manager": r.get("manager"), "ptype": ptype, "station": station, "stage": ss.normalize_stage(r["stage"]),
+            "fc": None if fc is None or pd.isna(fc) else pd.Timestamp(fc).date(),
+            "elapsed": max(0, (as_of - entered.get(r["project_id"], as_of)).days),
+        })
+    return out, as_of, snaps
+
+
+# ---------------------------------------------------------------- placement
+
+def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
+    """dur(ptype, station, stage) → days | None. Returns {windows, flags, reason, forward}. Pure."""
+    ptype, stage = p.get("ptype"), p.get("stage")
+    rem = remaining(stage) if ptype else None
+    if not rem:
+        return {"windows": [], "flags": [], "reason": "stage_unknown"}
+    d = {s: dur(ptype, p.get("station") or la.ALL, s) for s in rem}
+    missing = [s for s in rem if d[s] is None]
+    if missing:
+        return {"windows": [], "flags": [], "reason": "missing_duration", "missing": missing}
+    cut = next((i for i, s in enumerate(rem) if _energizes(s)), None)
+    pre = rem[:cut + 1] if cut is not None else []
+    post = rem[len(pre):]
+    left_now = max(d[stage] - int(p.get("elapsed") or 0), 0)
+    forward = as_of + timedelta(days=left_now + sum(d[s] for s in pre[1:])) if pre else None
+    fc, flags = p.get("fc"), []
+    if fc is None and pre:
+        return {"windows": [], "flags": [], "reason": "no_target"}
+    target = fc
+    if pre and fc < as_of:
+        flags.append("past_due")
+        target = forward
+    elif pre and forward > fc + timedelta(days=TOLERANCE_DAYS):
+        flags.append("late_vs_target")
+    windows: list[tuple[str, date, date]] = []
+    end = target
+    for s in reversed(pre):
+        start = end - timedelta(days=d[s])
+        windows.insert(0, (s, start, end))
+        end = start
+    if windows and windows[0][1] < as_of and "past_due" not in flags:
+        squeezed = []
+        for s, a, b in windows:
+            squeezed.append((s, max(a, as_of), max(b, as_of + timedelta(days=1))))
+        if any(a < as_of for _, a, _ in windows[1:]):
+            flags.append("squeezed")
+        windows = squeezed
+    start = target if pre else as_of
+    for i, s in enumerate(post):
+        length = left_now if (not pre and i == 0) else d[s]
+        windows.append((s, start, start + timedelta(days=max(length, 1))))
+        start = start + timedelta(days=max(length, 1))
+    return {"windows": windows, "flags": flags, "reason": None, "forward": forward,
+            "late_days": (forward - fc).days if forward and fc and "late_vs_target" in flags else None}
+
+
+def apply_changes(projects: list[dict[str, Any]], changes: list[dict[str, Any]], as_of: date
+                  ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """A copy of the projects with the scenario's target changes, + the freezes
+    to cut out of their windows after placement. Pure."""
+    out = copy.deepcopy(projects)
+    by_id = {p["identifier"]: p for p in out}
+    freezes: dict[str, dict[str, Any]] = {}
+    cancelled = set()
+    for c in changes:
+        p = by_id.get(str(c.get("identifier")))
+        kind = c.get("kind")
+        if p is None or kind not in KINDS:
+            continue
+        n = int(c.get("months") or 0)
+        if kind == "cancel":
+            cancelled.add(p["identifier"])
+        elif kind == "delay" and p.get("fc"):
+            p["fc"] = p["fc"] + timedelta(days=_days(n))
+        elif kind == "freeze" and n > 0:
+            frm = c.get("from")
+            start = max(date.fromisoformat(frm) if frm else as_of, as_of)
+            freezes[p["identifier"]] = {"from": start, "days": _days(n)}
+    return [p for p in out if p["identifier"] not in cancelled], freezes
+
+
+def freeze_windows(windows: list[tuple[str, date, date]], frm: date, days: int) -> list[tuple[str, date, date]]:
+    """No load from `frm` for `days`; everything after moves by `days`. Pure."""
+    shift = timedelta(days=days)
+    out = []
+    for s, a, b in windows:
+        if b <= frm:
+            out.append((s, a, b))
+        elif a >= frm:
+            out.append((s, a + shift, b + shift))
+        else:
+            out.append((s, a, frm))
+            out.append((s, frm + shift, b + shift))
+    return out
+
+
+# ---------------------------------------------------------------- monthly series
+
+def _req_lookup(reqs: list[Any]) -> dict[tuple[str, str, str], dict[int, float]]:
+    out: dict[tuple[str, str, str], dict[int, float]] = defaultdict(dict)
+    for q in reqs:
+        out[(q.project_type, q.station_type or la.ALL, q.stage)][q.resource_id] = q.quantity
+    return out
+
+
+def _need(req: dict, ptype: str | None, station: str, stage: str) -> dict[int, float]:
+    return req.get((ptype or "", station, stage)) or req.get((ptype or "", la.ALL, stage)) or {}
+
+
+def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list[date], as_of: date,
+           actual: dict[date, list[tuple[str | None, str, str]]], req: dict) -> dict[str, Any]:
+    """Monthly counts by stage / sector and demand by resource. Pure.
+    actual[month] = [(ptype, station, stage)] for months before the report month."""
+    by = {"stage": defaultdict(lambda: [0] * len(months)), "sector": defaultdict(lambda: [0] * len(months)),
+          "resource": defaultdict(lambda: [0.0] * len(months))}
+
+    def add(i: int, ptype: str | None, station: str, stage: str) -> None:
+        by["stage"][stage][i] += 1
+        for sec in ss.sectors_for(stage):
+            by["sector"][ss.SECTORS[sec]][i] += 1
+        for rid, q in _need(req, ptype, station, stage).items():
+            by["resource"][str(rid)][i] = round(by["resource"][str(rid)][i] + q, 2)
+
+    report_month = _month_start(as_of)
+    by_ident = {p["identifier"]: p for p in projects}
+    for i, m in enumerate(months):
+        if m < report_month:
+            for ptype, station, stage in actual.get(m, []):
+                add(i, ptype, station, stage)
+            continue
+        mid = date(m.year, m.month, MID)
+        for ident, pl in placed.items():
+            p = by_ident[ident]
+            for s, a, b in pl["windows"]:
+                if a <= mid < b:
+                    add(i, p.get("ptype"), p.get("station") or la.ALL, s)
+                    break
+    return {k: {kk: list(vv) for kk, vv in v.items()} for k, v in by.items()}
+
+
+def actual_by_month(snaps: pd.DataFrame, classes: dict, months: list[date], as_of: date
+                    ) -> dict[date, list[tuple[str | None, str, str]]]:
+    """The last report of each past month: who was in which stage. Pure."""
+    if snaps.empty:
+        return {}
+    report_month = _month_start(as_of)
+    out = {}
+    dates = sorted(snaps["report_date"].unique())
+    for m in months:
+        if m >= report_month:
+            break
+        inside = [d for d in dates if _month_start(d) == m]
+        if not inside:
+            continue
+        rows = snaps[snaps["report_date"] == inside[-1]]
+        out[m] = [(*classes.get(pid, (None, la.ALL)), ss.normalize_stage(st))
+                  for pid, st in zip(rows["project_id"], rows["stage"]) if not ss.is_closed(st)]
+    return out
+
+
+def run(base: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The whole picture for the baseline, or a scenario on top of it. Pure."""
+    as_of = base["as_of"]
+    projects, freezes = apply_changes(base["projects"], changes or [], as_of) if changes else (base["projects"], {})
+
+    def dur(ptype, station, stage):
+        return la.effective(ptype, station, stage, base["manual"], base["computed"])["days"]
+
+    placed, unplaced, flagged = {}, [], []
+    for p in projects:
+        pl = place(p, as_of, dur)
+        if pl["reason"]:
+            unplaced.append({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
+                             "reason": pl["reason"], "missing": pl.get("missing", [])})
+            continue
+        if p["identifier"] in freezes:
+            f = freezes[p["identifier"]]
+            pl["windows"] = freeze_windows(pl["windows"], f["from"], f["days"])
+        placed[p["identifier"]] = pl
+        if pl["flags"]:
+            flagged.append({"identifier": p["identifier"], "name": p["name"], "stage": p["stage"],
+                            "flags": pl["flags"], "late_days": pl.get("late_days"),
+                            "fc": p["fc"].isoformat() if p.get("fc") else None,
+                            "forward": pl["forward"].isoformat() if pl.get("forward") else None})
+    s = series(projects, placed, base["months"], as_of, base["actual"], base["req"])
+    late = sorted((f for f in flagged if "late_vs_target" in f["flags"]), key=lambda f: -(f["late_days"] or 0))
+    return {"series": s, "placed": len(placed), "unplaced": unplaced, "flagged": flagged, "late": late,
+            "past_due_n": sum(1 for f in flagged if "past_due" in f["flags"]),
+            "windows": {k: [(st, a.isoformat(), b.isoformat()) for st, a, b in v["windows"]] for k, v in placed.items()}}
+
+
+def diff(baseline: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
+    """Scenario − baseline per series, and which months moved. Pure."""
+    out: dict[str, dict[str, list[float]]] = {}
+    for view, groups in scenario["series"].items():
+        out[view] = {}
+        for key in set(groups) | set(baseline["series"][view]):
+            a = baseline["series"][view].get(key)
+            b = groups.get(key)
+            n = len(a or b)
+            a, b = a or [0] * n, b or [0] * n
+            delta = [round(y - x, 2) for x, y in zip(a, b)]
+            if any(delta):
+                out[view][key] = delta
+    return out
+
+
+async def snapshot(session) -> dict[str, Any]:
+    """The baseline inputs (one DB read). Everything after is pure."""
+    data = await la.load(session)
+    classes = la.project_class(data["frames"], data["links"])
+    projects, as_of, snaps = current_projects(data["frames"], classes)
+    if as_of is None:
+        return {"as_of": None, "projects": [], "months": []}
+    months = months_between(FIRST_MONTH, add_months(_month_start(as_of), HORIZON_MONTHS))
+    return {"as_of": as_of, "projects": projects, "months": months, "manual": data["manual"],
+            "computed": la.computed(data["frames"], classes), "req": _req_lookup(data["requirements"]),
+            "actual": actual_by_month(snaps, classes, months, as_of), "resources": data["resources"]}
