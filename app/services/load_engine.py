@@ -62,7 +62,7 @@ HORIZON_MONTHS = 36
 FIRST_MONTH = date(2026, 1, 1)
 MID = 15
 KINDS = ("delay", "freeze", "cancel")
-REASONS = {"no_target": "אין יעד חשמול בתאריך", "stage_unknown": "שלב לא מוכר / ריק",
+REASONS = {"no_type": "אין סוג פרויקט", "no_target": "אין יעד חשמול בתאריך", "stage_unknown": "שלב לא מוכר / ריק",
            "missing_duration": "חסר משך בהנחות היסוד"}
 
 
@@ -123,7 +123,9 @@ def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, A
 def place(p: dict[str, Any], as_of: date, dur) -> dict[str, Any]:
     """dur(ptype, station, stage) → days | None. Returns {windows, flags, reason, forward}. Pure."""
     ptype, stage = p.get("ptype"), p.get("stage")
-    rem = remaining(stage) if ptype else None
+    if not ptype:
+        return {"windows": [], "flags": [], "reason": "no_type"}
+    rem = remaining(stage)
     if not rem:
         return {"windows": [], "flags": [], "reason": "stage_unknown"}
     d = {s: dur(ptype, p.get("station") or la.ALL, s) for s in rem}
