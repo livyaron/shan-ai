@@ -338,11 +338,15 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
     return out
 
 
+MAX_INTENSITY = 2.0   # user decision 2026-11-28: a compressed stage needs at most ×2 resources
+
+
 def intensity(pl: dict[str, Any], stage: str) -> float:
-    """× on a stage's resources when FC compressed it: original / compressed length. Pure."""
+    """× on a stage's resources when FC compressed it: original / compressed
+    length, capped at MAX_INTENSITY. Pure."""
     for x in (pl.get("compressed") or {}).get("stages", []):
         if x["stage"] == stage and x["days"] > 0:
-            return round(max(x["orig_days"], 1) / x["days"], 2)
+            return round(min(max(x["orig_days"], 1) / x["days"], MAX_INTENSITY), 2)
     return 1.0
 
 

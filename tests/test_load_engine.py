@@ -224,4 +224,4 @@ def test_resource_fc_view_multiplies_by_compression(monkeypatch):
     r = le.run(base)
     i = base["months"].index(date(2026, 12, 1))
     plain, fc = r["series"]["resource"]["7"][i], r["series"]["resource_fc"]["7"][i]
-    assert plain == 0.5 and fc > 1.5                                       # civil works at ~0.25 of its length
+    assert plain == 0.5 and fc == 0.5 * le.MAX_INTENSITY                   # civil works at ~0.25 → capped at ×2
