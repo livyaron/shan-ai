@@ -108,3 +108,16 @@ def test_combined_and_storage_stages_resume_the_road():
     d = {**DUR, "הסכם- אגירת אנרגיה": 365}
     pl = le.place(_p(stage="הסכם- אגירת אנרגיה", ptype="energy_storage"), AS_OF, lambda a, b, s: d.get(s))
     assert pl["windows"][0][0] == "הסכם- אגירת אנרגיה" and pl["windows"][0][2] == date(2027, 12, 31)
+
+
+def test_pre_mobility_is_out_of_the_load():
+    import pandas as pd
+    from app.services import pattern_service as ps
+    snap = lambda pid: {"project_id": pid, "snapshot_date": AS_OF, "stage": "תכנון", "fc": None, "dev": None,
+                        "risks": None, "to_handle": None, "finish_date_text": None}
+    projects = [{"project_id": 1, "identifier": "A", "name": "a", "manager": None, "project_type": "הרחבה", "is_active": True},
+                {"project_id": 2, "identifier": "B", "name": "b", "manager": None, "project_type": "קדם ניידות", "is_active": True}]
+    frames = ps.Frames(pd.DataFrame([snap(1), snap(2)]), pd.DataFrame(projects),
+                       pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
+    live, as_of, snaps = le.current_projects(frames, {})
+    assert [p["identifier"] for p in live] == ["A"] and set(snaps["project_id"]) == {1}

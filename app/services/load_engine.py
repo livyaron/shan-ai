@@ -33,6 +33,7 @@ from typing import Any
 
 import pandas as pd
 
+from app.services import lessons_project_link as lpl
 from app.services import load_assumptions as la
 from app.services import pattern_service as ps
 from app.services import stage_sectors as ss
@@ -89,10 +90,21 @@ def _days(months: float) -> int:
 
 # ---------------------------------------------------------------- inputs
 
+def out_of_load(frames: ps.Frames) -> set:
+    """Project ids that are not part of the load at all: קדם ניידות (user
+    2026-11-28) — the same file types the lessons module keeps out. Pure."""
+    return {r["project_id"] for r in frames.projects.to_dict("records")
+            if lpl.excluded({"project_type": r.get("project_type")})}
+
+
 def current_projects(frames: ps.Frames, classes: dict) -> tuple[list[dict[str, Any]], date | None, pd.DataFrame]:
-    """The live projects at the last report (active, not finished), with type,
-    station, stage, forecast and days already spent in the stage. Pure."""
+    """The live projects at the last report (active, not finished, not
+    `out_of_load`), with type, station, stage, forecast and days already spent
+    in the stage. The snapshots returned are without the out-of-load projects. Pure."""
     snaps = ps.canonical_snaps(frames.snaps) if not frames.snaps.empty else pd.DataFrame()
+    if snaps.empty:
+        return [], None, snaps
+    snaps = snaps[~snaps["project_id"].isin(out_of_load(frames))]
     if snaps.empty:
         return [], None, snaps
     as_of = max(snaps["report_date"])
