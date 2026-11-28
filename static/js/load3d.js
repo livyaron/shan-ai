@@ -13,7 +13,8 @@
     const G = window.gsap;
     const body = document.body;
     const ZOOM = body.dataset.zoom || '';
-    const TILT = body.dataset.tilt || '';
+    // data-tilt-cards, never data-tilt: vanilla-tilt auto-inits every [data-tilt] — on <body> it tilted the whole page on hover
+    const TILT = body.dataset.tiltCards || '';
     // what a click must not hijack: links, controls, list rows, the charts' own hit areas
     const INTERACTIVE = 'a,button,input,select,textarea,summary,label,details > summary,tr.c-row,.chip-n,' +
         '[style*="cursor:pointer"],[style*="cursor: pointer"],.zoom-btn';
