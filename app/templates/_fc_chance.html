@@ -66,7 +66,7 @@
     <div class="ffx-lead">האם הזמן שנותר עד התאריך המסתמן מספיק לכל השלבים שנותרו. FC נשאר העוגן — כאן נבדקת הסבירות שלו.</div>
     <div class="ffx-row">
         <div><div class="ffx-k">צפויים לעמוד ב-FC</div><div class="ffx-big">{{ pf.expected|round|int }}<small>מתוך {{ pf.n }} · {{ pf.share }}%</small></div></div>
-        <div><div class="ffx-k">טווח סביר (P10–P90)</div><div class="ffx-big" style="font-size:1.5rem">{{ pf.p10 }}–{{ pf.p90 }}</div></div>
+        <div><div class="ffx-k">טווח סביר (P10–P90)</div><div class="ffx-big" style="font-size:1.5rem"><bdi dir="ltr">{{ pf.p10 }}–{{ pf.p90 }}</bdi></div></div>
         <div><div class="ffx-k">לא סביר</div><div class="ffx-big" style="font-size:1.5rem;color:#ff8a8d">{{ pf.by_level.red }}</div></div>
         <div><div class="ffx-k">FC כבר עבר</div><div class="ffx-big" style="font-size:1.5rem;color:#ff8a8d">{{ pf.by_level.past }}</div></div>
     </div>
