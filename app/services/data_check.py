@@ -32,7 +32,7 @@ KINDS = ("station", "type_unknown", "type_mismatch", "missing_type", "to_create"
 
 _ACTIVE_SQL = text("""
     SELECT p.project_identifier AS identifier, p.name, p.manager, p.stage, p.project_type AS file_type,
-           lp.id AS lp_id, lp.project_type AS l_type, lp.station_type,
+           lp.id AS lp_id, lp.project_type AS l_type, lp.station_type, NULLIF(TRIM(lp.site), '') AS site,
            COALESCE(lp.station_type_set, true) AS station_set
     FROM public.projects p
     LEFT JOIN lessons.projects lp ON lp.shan_project_identifier = p.project_identifier
@@ -45,12 +45,20 @@ _BAD_LINKS_SQL = text("""
     WHERE lp.shan_project_identifier IS NOT NULL AND lp.shan_project_identifier <> '' AND p.id IS NULL
     ORDER BY lp.name
 """)
+# What was already chosen per site — one site is one station (user 2026-11-28)
+_SITE_SQL = text("""
+    SELECT TRIM(site) AS site, station_type FROM lessons.projects
+    WHERE COALESCE(station_type_set, true) AND COALESCE(TRIM(site), '') <> ''
+""")
 
 
-async def load_rows(session) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str]]:
+async def load_rows(session) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str], dict[str, set[str]]]:
     active = [dict(r) for r in (await session.execute(_ACTIVE_SQL)).mappings().all()]
     bad = [dict(r) for r in (await session.execute(_BAD_LINKS_SQL)).mappings().all()]
-    return active, bad, await lpl._dismissed_ids(session)
+    chosen: dict[str, set[str]] = {}
+    for site, station in (await session.execute(_SITE_SQL)).all():
+        chosen.setdefault(site, set()).add(station)
+    return active, bad, await lpl._dismissed_ids(session), chosen
 
 
 def is_mobile(r: dict[str, Any]) -> bool:
@@ -70,8 +78,14 @@ def station_hint(name: str | None) -> str | None:
 
 
 def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
-           dismissed: set[str] = frozenset()) -> dict[str, list[dict[str, Any]]]:
-    """Every row that needs a person, by kind (KINDS). Pure."""
+           dismissed: set[str] = frozenset(),
+           site_choices: dict[str, set[str]] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Every row that needs a person, by kind (KINDS). Pure.
+
+    A station-type row's suggestion, strongest first: the one type already
+    chosen on another project of the same site (one site = one station, user
+    2026-11-28) · a mobile substation for a mobility project · the name."""
+    site_choices = site_choices or {}
     out: dict[str, list[dict[str, Any]]] = {k: [] for k in KINDS}
     for r in active:
         stage = ss.normalize_stage(r.get("stage"))
@@ -82,7 +96,7 @@ def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
         mobile = is_mobile(r)
         expected = lpl.project_type_for(r.get("file_type"))
         if r.get("lp_id") is None:
-            if mobile or r.get("identifier") in dismissed:
+            if lpl.excluded({"project_type": r.get("file_type")}) or r.get("identifier") in dismissed:
                 out["out_of_scope"].append(r)
             elif expected is None:
                 out["missing_type"].append(r)
@@ -96,9 +110,27 @@ def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
         elif expected is None and mobile and r.get("l_type") != MOBILITY:
             out["type_mismatch"].append({**r, "expected": MOBILITY})
         if not r.get("station_set"):
-            out["station"].append({**r, "hint": "mobile_substation" if mobile else station_hint(r.get("name"))})
+            same_site = site_choices.get(r.get("site") or "", set())
+            if len(same_site) == 1:
+                hint, why = next(iter(same_site)), "site"
+            elif mobile:
+                hint, why = "mobile_substation", "mobile"
+            else:
+                hint = station_hint(r.get("name"))
+                why = "name" if hint else None
+            out["station"].append({**r, "hint": hint, "hint_why": why})
     out["bad_link"] = list(bad_links)
+    out["station"].sort(key=lambda r: (r.get("site") is None, r.get("site") or "", r.get("name") or ""))
     return out
+
+
+def station_sites(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Sites holding 2+ station-type rows — set once for the whole site. Pure."""
+    counts: dict[str, int] = {}
+    for r in rows:
+        if r.get("site"):
+            counts[r["site"]] = counts.get(r["site"], 0) + 1
+    return {s: n for s, n in counts.items() if n > 1}
 
 
 def summary(found: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
@@ -107,7 +139,7 @@ def summary(found: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
 
 # ---------------------------------------------------------------- fixes (admin)
 
-TYPE_CHOICES = {**lpl.TYPE_LABELS, MOBILITY: "ניידות"}
+TYPE_CHOICES = lpl.TYPE_LABELS
 
 
 async def set_station(session, admin, items: list[dict[str, Any]]) -> tuple[int, str | None]:

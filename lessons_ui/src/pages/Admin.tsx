@@ -1136,6 +1136,7 @@ const Admin = () => {
                   { value: "expansion", label: "הרחבה" },
                   { value: "maintenance", label: "שו\"ש" },
                   { value: "mobility", label: "ניידות" },
+                  { value: "energy_storage", label: "אגירת אנרגיה" },
                 ]}
               />
             </div>

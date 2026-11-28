@@ -82,9 +82,8 @@ def test_stage_must_be_a_legal_value(value, status):
     assert sheet.validate(sheet.parse_workbook(data), _open(), STAGES, TYPES, {7})["rows"][0]["status"] == status
 
 
-def test_mobility_is_not_a_type_to_complete():
-    # user 2026-10-19: ניידות projects are not in the lessons module at all
-    data = _fill(sheet.build_workbook(ITEMS, STAGES, TYPES, USERS), {"project_type|P-4": "ניידות"})
+def test_an_unknown_type_is_not_a_type_to_complete():
+    data = _fill(sheet.build_workbook(ITEMS, STAGES, TYPES, USERS), {"project_type|P-4": "קדם ניידות"})
     assert sheet.validate(sheet.parse_workbook(data), _open(), STAGES, TYPES, {7})["rows"][0]["status"] == "invalid"
 
 

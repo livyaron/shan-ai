@@ -55,18 +55,25 @@ TYPE_MAP: dict[str, str] = {
     "הרחבה": "expansion",
     "שוש": "maintenance",
     "ניידות": "mobility",
+    "ניידת": "mobility",            # the file writes both (user 2026-10-24)
+    "אגירתאנרגיה": "energy_storage",  # new type (user 2026-11-28); spaces are dropped before the lookup
+    "אגירה": "energy_storage",
 }
 DEFAULT_TYPE = "new_build"
 
-# File project types that are NOT lessons-module projects at all (user decision
-# 2026-10-19: "את כל הניידות תוריד מהפקת לקחים"). Never created, never offered
-# for linking; the ones already created are removed by `remove_excluded` when
-# they hold no lessons — one that does is kept and reported, never deleted.
-EXCLUDED_TYPES = frozenset({"mobility"})
+# File project types that are NOT lessons-module projects (user 2026-11-28,
+# replacing LP-D16 of 2026-10-19: "הכוונה בכלל היא לא להקים פרוייקטי קדם
+# ניידות. פרוייקטי ניידות צריך להקים כמו כל פרוייקט אחר"). Compared like
+# TYPE_MAP keys (no quotes/spaces). Never created, never offered for linking.
+EXCLUDED_FILE_TYPES = frozenset({"קדםניידות"})
+# Already-created excluded projects are NOT deleted any more (user to decide,
+# 2026-11-28): `remove_excluded` only reports them.
+REMOVE_EXCLUDED = False
 
 
 def excluded(master: dict[str, Any]) -> bool:
-    return project_type_for(master.get("project_type")) in EXCLUDED_TYPES
+    value = master.get("project_type")
+    return isinstance(value, str) and _QUOTES.sub("", value) in EXCLUDED_FILE_TYPES
 
 # insight_triage level → lessons risk (LP-D6). A project the engine does not
 # rate (finished) is low.
@@ -578,7 +585,8 @@ def _manager_check_row(p: dict[str, Any], master: dict[str, Any] | None, alias_u
 
 STAGE_OPTIONS = list(STAGE_MAP)                       # an admin completes a stage in the file's own words
 # What an admin may complete a type to — an excluded type is not a lessons project.
-TYPE_LABELS = {"new_build": "הקמה", "expansion": "הרחבה", "maintenance": "שו״ש"}
+TYPE_LABELS = {"new_build": "הקמה", "expansion": "הרחבה", "maintenance": "שו״ש", "mobility": "ניידות",
+               "energy_storage": "אגירת אנרגיה"}
 
 
 def all_clear(summary: dict[str, Any]) -> bool:
@@ -1106,16 +1114,18 @@ async def remove_excluded(session, actor=None) -> dict[str, list[dict[str, Any]]
     (its own savepoint, one log line); one that holds lessons is KEPT and
     reported — lessons are never lost. Idempotent; runs at every sync."""
     idents = [m["identifier"] for m in await _masters(session, include_excluded=True) if excluded(m)]
+    if not idents:
+        return {"removed": [], "kept": []}
     rows = [dict(r) for r in (await session.execute(text(
         "SELECT p.id, p.name, p.shan_project_identifier AS identifier, "
         "(SELECT count(*) FROM lessons.lessons l WHERE l.project_id = p.id) AS n_lessons, "
         "(SELECT count(*) FROM lessons.lesson_implementations i WHERE i.project_id = p.id) AS n_impl "
-        "FROM lessons.projects p WHERE p.project_type = ANY(:types) OR p.shan_project_identifier = ANY(:ids)"),
-        {"types": sorted(EXCLUDED_TYPES), "ids": idents})).mappings().all()]
+        "FROM lessons.projects p WHERE p.shan_project_identifier = ANY(:ids)"),
+        {"ids": idents})).mappings().all()]
     removed, kept = [], []
     for r in rows:
         item = {"id": r["id"], "name": r["name"], "identifier": r["identifier"]}
-        if r["n_lessons"] or r["n_impl"]:
+        if r["n_lessons"] or r["n_impl"] or not REMOVE_EXCLUDED:
             kept.append({**item, "lessons": r["n_lessons"], "implementations": r["n_impl"]})
             continue
         async with session.begin_nested():
@@ -1124,7 +1134,7 @@ async def remove_excluded(session, actor=None) -> dict[str, list[dict[str, Any]]
                 "WHERE CAST(:p AS integer) = ANY(assigned_projects)"), {"p": r["id"]})
             await session.execute(text("DELETE FROM lessons.projects WHERE id = :p"), {"p": r["id"]})
             await _log(session, actor, "project_removed_excluded_type", r["id"], r["name"],
-                       f"הוסר ממערכת הלקחים — פרויקט ניידות ({r['identifier'] or 'לא מקושר'}), ללא לקחים")
+                       f"הוסר ממערכת הלקחים — פרויקט קדם ניידות ({r['identifier'] or 'לא מקושר'}), ללא לקחים")
         removed.append(item)
     return {"removed": removed, "kept": kept}
 
