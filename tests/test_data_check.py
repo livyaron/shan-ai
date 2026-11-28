@@ -31,7 +31,7 @@ def ids(kind):
 
 
 def test_classification():
-    assert ids("station") == ["A"] and F["station"][0]["hint"] == "closed"
+    assert ids("station") == ["A", "C"] and [r["hint"] for r in F["station"]] == ["closed", "mobile_substation"]
     assert ids("out_of_scope") == ["D"]
     assert ids("missing_type") == ["E"] and ids("to_create") == ["F"]
     assert ids("no_stage") == ["G"] and ids("closed_active") == ["H"]

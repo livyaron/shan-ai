@@ -61,7 +61,7 @@
     {# ---------- station type ---------- #}
     <details class="card-x" id="station" {% if counts.station %}open{% endif %}>
         <summary>סוג תחנה לא נבחר ({{ counts.station }})</summary>
-        <div class="where">בלי סוג תחנה אין פיצול של הנחות היסוד. "הצעה" נקראת משם הפרויקט ומסומנת מראש — שום דבר לא נשמר בלי לחיצה. פרויקטי ניידות לא כאן: התחנה שלהם ניידת מעצם הסוג.</div>
+        <div class="where">בלי סוג תחנה אין פיצול של הנחות היסוד. "הצעה" מסומנת מראש — "סגורה"/"פתוחה" לפי שם הפרויקט, ותחנת משנה ניידת לפרויקט ניידות. שום דבר לא נשמר בלי לחיצה.</div>
         <div class="bar">
             <label class="hint"><input type="checkbox" id="st-all"> סמן הכול</label>
             <span class="hint">קבע למסומנים:</span>
@@ -83,7 +83,7 @@
                 <td><select class="form-select form-select-sm st-val">
                     <option value="">— בחר —</option>
                     {% for k, v in stations.items() %}<option value="{{ k }}" {% if r.hint == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
-                </select>{% if r.hint %} <span class="hint">הצעה לפי השם</span>{% endif %}</td>
+                </select>{% if r.hint == "mobile_substation" %} <span class="hint">הצעה: פרויקט ניידות</span>{% elif r.hint %} <span class="hint">הצעה לפי השם</span>{% endif %}</td>
                 <td><button class="btn btn-outline-info btn-sm act" data-action="station">שמור</button> <span class="st"></span></td>
             </tr>
             {% endfor %}
@@ -198,8 +198,8 @@
     </details>
 
     <details class="card-x" id="out_of_scope">
-        <summary>ניידות — לא במודול הלקחים ({{ counts.out_of_scope }}) — לידיעה</summary>
-        <div class="where">החלטה מ-19/10: פרויקטי ניידות לא נכנסים למודול. בדף העומסים התחנה שלהם תיחשב ניידת. אם פרויקט כאן אינו ניידות — תקן את העמודה "סוג" בקובץ.</div>
+        <summary>ניידות שלא נוצרו במודול הלקחים ({{ counts.out_of_scope }})</summary>
+        <div class="where">לפי הכלל הנוכחי בקוד (LP-D16, 19/10) פרויקט ניידות חדש לא נוצר במודול; פרויקט ניידות שיש עליו לקחים נשאר. בדף העומסים התחנה שלהם תיחשב ניידת. אם פרויקט כאן אינו ניידות — תקן את העמודה "סוג" בקובץ.</div>
         <table class="t">
             <tr><th>פרויקט</th><th>מזהה</th><th>סוג בקובץ</th></tr>
             {% for r in found.out_of_scope %}
