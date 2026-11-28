@@ -545,3 +545,12 @@ def test_only_a_file_project_with_no_lessons_project_can_be_dismissed():
     assert lpl.dismiss_problem(MASTER, None) is None
     assert lpl.dismiss_problem(None, None) is not None
     assert "כבר קיים" in lpl.dismiss_problem(MASTER, "תחנה א")
+
+
+def test_the_energy_storage_stage_makes_an_energy_storage_project():
+    # user 2026-11-28: the stage הסכם- אגירת אנרגיה decides the type, whatever "סוג" says
+    m = {**MASTER, "stage": "הסכם-  אגירת אנרגיה", "project_type": "הקמה"}
+    assert lpl.master_type(m) == "energy_storage"
+    assert lpl.fields_for(m, None, None)["project_type"] == "energy_storage"
+    assert lpl.master_type({**MASTER, "project_type": "הרחבה"}) == "expansion"
+    assert lpl.missing_fields({**MASTER, "stage": "הסכם- אגירת אנרגיה", "project_type": None}) == []

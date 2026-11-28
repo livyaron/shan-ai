@@ -94,7 +94,7 @@ def issues(active: list[dict[str, Any]], bad_links: list[dict[str, Any]],
         elif ss.is_closed(stage):
             out["closed_active"].append(r)
         mobile = is_mobile(r)
-        expected = lpl.project_type_for(r.get("file_type"))
+        expected = lpl.master_type({"stage": r.get("stage"), "project_type": r.get("file_type")})
         if r.get("lp_id") is None:
             if lpl.excluded({"project_type": r.get("file_type")}) or r.get("identifier") in dismissed:
                 out["out_of_scope"].append(r)
