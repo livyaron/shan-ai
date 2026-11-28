@@ -128,3 +128,19 @@ def test_percent_of_a_position_becomes_people():
                           SimpleNamespace(project_type="expansion", station_type="", stage="תכנון", resource_id=2, quantity=3)],
                          {1: "אחוז משרה", 2: "מנוף"})
     assert req[("expansion", "", "תכנון")] == {1: 2.5, 2: 3}
+
+
+def test_actual_months_carry_the_last_report_and_never_invent_zero(monkeypatch):
+    import pandas as pd
+    snaps = pd.DataFrame([{"project_id": 1, "report_date": date(2026, 3, 25), "stage": "תכנון"},
+                          {"project_id": 1, "report_date": date(2026, 6, 10), "stage": "בדיקות"}])
+    months = le.months_between(date(2026, 1, 1), date(2026, 8, 1))
+    act = le.actual_by_month(snaps, {1: ("expansion", "")}, months, date(2026, 6, 10))
+    assert date(2026, 2, 1) not in act                                     # before the first report
+    assert act[date(2026, 4, 1)] == [("expansion", "", "תכנון")]          # no report in April → March's
+    assert act[date(2026, 6, 1)] == [("expansion", "", "בדיקות")] and date(2026, 7, 1) not in act
+    monkeypatch.setattr(le.la, "effective", lambda p, s, st, m, c: {"days": None, "source": "x", "n": None})
+    r = le.run({"as_of": date(2026, 6, 10), "projects": [], "months": months, "manual": {}, "computed": {},
+                "req": {}, "actual": act})
+    stage = r["series"]["stage"]
+    assert stage["תכנון"][:3] == [None, None, 1] and stage["בדיקות"][5] == 1 and stage["בדיקות"][6] == 0

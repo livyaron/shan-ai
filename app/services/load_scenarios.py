@@ -104,7 +104,7 @@ def _year_sums(series: dict[str, list[float]], months: list[date]) -> dict[str, 
     out: dict[str, dict[int, float]] = defaultdict(lambda: defaultdict(float))
     for key, vals in series.items():
         for m, v in zip(months, vals):
-            out[key][m.year] = round(out[key][m.year] + v, 1)
+            out[key][m.year] = round(out[key][m.year] + (v or 0), 1)
     return {k: dict(v) for k, v in out.items()}
 
 
@@ -120,6 +120,8 @@ def summary(baseline: dict[str, Any], scen: dict[str, Any], months: list[date], 
         b = sc_s.get(k, [0] * len(months))[first:]
         ya = _year_sums({k: a}, months[first:]).get(k, {})
         yb = _year_sums({k: b}, months[first:]).get(k, {})
+        a = [v or 0 for v in a]
+        b = [v or 0 for v in b]
         ia = max(range(len(a)), key=a.__getitem__) if a else 0
         ib = max(range(len(b)), key=b.__getitem__) if b else 0
         by[k] = {"years": {y: [ya.get(y, 0), yb.get(y, 0)] for y in years},
