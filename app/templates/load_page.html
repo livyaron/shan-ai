@@ -63,10 +63,7 @@
         /* energization columns */
         #targets { display: block; width: 100%; height: 210px; overflow: visible; }
         #fc-chart { display: block; width: 100%; height: 230px; overflow: visible; }
-        .zoom-card #targets, .zoom-card #fc-chart, .mc-big svg { height: 58vh; }
-        .mc-big svg { height: 60vh; }
         .mc-big { background: transparent; border: 0; }
-        .zoom-card .heat td, .zoom-card .heat th { font-size: .95rem; padding: .45rem .5rem; }
         #t-list { margin-top: .6rem; }
         .chip-n { display: inline-block; background: #0b1320; border: 1px solid var(--border-hi); border-radius: 999px; padding: .12rem .6rem; margin: .15rem; font-size: .8rem; }
         /* heat */
@@ -423,7 +420,7 @@
     // ---- energization columns
     function drawTargets() {
         const svg = document.getElementById("targets"); clear(svg);
-        const big = !!svg.closest(".zoom-card");
+        const big = false;
         const W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 210, pad = { l: 28, r: 6, t: 10, b: 26 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
         const idx = []; for (let i = reportIdx; i < MONTHS.length; i++) idx.push(i);
@@ -471,7 +468,7 @@
     function drawFc() {
         const svg = document.getElementById("fc-chart"); if (!svg || !FCM) return; clear(svg);
         const types = TYPE_ORDER.filter(function (t) { return FCM.by_type[t]; });
-        const big = !!svg.closest(".zoom-card");
+        const big = false;
         const n = FCM.months.length, W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 230, pad = { l: 28, r: 6, t: 10, b: 26 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
         const tot = FCM.months.map(function (_, i) { return types.reduce(function (s, t) { return s + FCM.by_type[t][i]; }, 0); });
@@ -540,16 +537,6 @@
         });
     }
     function redraw() { drawMulti(); drawFc(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
-    // the enlarge stage: a small multiple is drawn again, big, with the same hover
-    window.Load3D = Object.assign(window.Load3D || {}, {
-        drawer: function (elx, host) {
-            if (!elx.classList.contains("mc")) return false;
-            h("div", "hint mb-2", HINTS[view], host);
-            drawCard(elx.dataset.k, +elx.dataset.n, host, Math.round(innerHeight * .6));
-            return true;
-        },
-        onClose: function () { cards = cards.filter(function (c) { return document.body.contains(c.el || document.body); }); },
-    });
     document.querySelectorAll("tr.c-row").forEach(function (r) {
         r.addEventListener("click", function (ev) { if (ev.target.tagName === "A") return;
             const d = document.querySelector('tr.c-det[data-i="' + r.dataset.i + '"]'); if (d) d.hidden = !d.hidden; });
@@ -557,7 +544,7 @@
     document.querySelectorAll("#views button").forEach(function (b) {
         b.addEventListener("click", function () { document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.view; drawMulti(); drawHeat(); renderDiff(); });
     });
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawFc(); drawTargets(); }, 180); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (document.querySelector(".zoom-ov")) return; drawMulti(); drawFc(); drawTargets(); }, 180); });
     // ---- scenario builder
     const msg = document.getElementById("w-msg");
     function status(ok, text) { msg.textContent = text; msg.className = "st " + (ok ? "ok" : "err"); }

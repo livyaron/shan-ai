@@ -64,7 +64,7 @@
     .rk-row .rk-card { margin-bottom: 0; }
     .rk-card::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, #38bdf8, #8b9cf4, transparent); opacity: .7; }
     .rk-t { font-weight: 700; font-size: .95rem; margin-bottom: .4rem; color: #e6edf5; }
-    .rk-gauge { display: block; width: 100%; height: 210px; } .zoom-card .rk-gauge { height: 46vh; } .zoom-card .rk-waffle { grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); }
+    .rk-gauge { display: block; width: 100%; height: 210px; }
     .rk-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .4rem; }
     .rk-k { border-radius: 12px; padding: .5rem .65rem; background: rgba(5,10,18,.6); border: 1px solid #17293f; }
     .rk-k b { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 1.45rem; }
@@ -123,7 +123,7 @@
     // ── gauge: share expected to meet, the P10–P90 band, a glow that sweeps in
     function gauge() {
         const svg = $('rk-gauge'); if (!svg) return; svg.replaceChildren();
-        const big = !!svg.closest('.zoom-card'), W = 320, H = 210; svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        const big = false, W = 320, H = 210; svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         const cx = 160, cy = 168, r = 124, L = Math.PI * r, defs = s('defs', {}, svg);
         const g = s('linearGradient', { id: 'rkG' + (big ? 'z' : ''), x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
         [['0', '#ff5b62'], ['.45', '#f2b225'], ['1', '#34c58b']].forEach(st => s('stop', { offset: st[0], 'stop-color': st[1] }, g));
@@ -175,7 +175,7 @@
     // ── past × future scatter, drawn at the width it gets
     function scatter() {
         const box = $('rk-scatter'); if (!box) return; box.replaceChildren();
-        const big = !!box.closest('.zoom-card'), W = Math.max(600, box.clientWidth || 1000), H = big ? Math.round(innerHeight * .62) : 400;
+        const big = false, W = Math.max(600, box.clientWidth || 1000), H = big ? Math.round(innerHeight * .62) : 400;
         const pad = { l: 56, r: 30, t: 20, b: 46 }, svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H }, box);
         const rows = R.rows.filter(r => r.past_moved_months != null);
         const xmax = Math.max(12, Math.min(36, Math.ceil(Math.max(0, ...rows.map(r => r.past_moved_months)) / 6) * 6));
@@ -213,7 +213,7 @@
     // ── columns with a glow, past move sizes and future delays on one heat scale
     function columns(id, data, unit) {
         const box = $(id); if (!box || !data) return; box.replaceChildren();
-        const big = !!box.closest('.zoom-card'), keys = Object.keys(data), W = Math.max(360, box.clientWidth || 520), H = big ? Math.round(innerHeight * .5) : 240;
+        const big = false, keys = Object.keys(data), W = Math.max(360, box.clientWidth || 520), H = big ? Math.round(innerHeight * .5) : 240;
         const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H }, box), pb = 40, pt = 26;
         const max = Math.max(1, ...keys.map(k => data[k])), bw = W / keys.length, defs = s('defs', {}, svg);
         keys.forEach((k, i) => {
@@ -253,7 +253,7 @@
     } else once();
     list();
     if (location.hash === '#risks') setTimeout(() => sec.scrollIntoView({ behavior: MOTION ? 'smooth' : 'auto' }), 300);
-    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!drawn) return; scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
+    let rz; addEventListener('resize', () => { if (document.querySelector('.zoom-ov')) return; clearTimeout(rz); rz = setTimeout(() => { if (!drawn) return; scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
 })();
 </script>
 {% endif %}
