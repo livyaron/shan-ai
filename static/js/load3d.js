@@ -59,7 +59,9 @@
         const ov = overlay, card = ov.querySelector('.zoom-card');
         overlay = null;
         document.removeEventListener('keydown', onKey);
+        let closed = false;
         const done = () => {
+            if (closed) return; closed = true;
             if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); }
             placeholder = null; current = null;
             ov.remove(); body.classList.remove('zoom-open');
@@ -69,6 +71,7 @@
         if (REDUCED || !G) return done();
         G.to(ov, { opacity: 0, duration: .3 });
         G.to(card, { rotateX: -10, scale: .9, z: -160, opacity: 0, duration: .35, ease: 'power2.in', onComplete: done });
+        setTimeout(done, 600);   // a tab in the background pauses the animation — close anyway
     }
     function onKey(e) { if (e.key === 'Escape') close(); }
     function open(el) {
