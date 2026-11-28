@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — ניתוח עומסים</title>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-deep: #070b12; --bg-card: #0f1826; --border: #1a2d47; --border-hi: #1e3a5f;
+                --cyan: #00d4ff; --purple: #8b9cf4; --text-1: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
+                --ok: #6ee7b7; --bad: #fca5a5; --warn: #fcd34d; --mono: 'IBM Plex Mono', monospace; --ui: 'Heebo', sans-serif; }
+        body { background: var(--bg-deep); color: var(--text-1); font-family: var(--ui); }
+        .wrap { max-width: 1300px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+        h1 { font-size: 1.4rem; font-weight: 700; color: var(--purple); }
+        h2 { font-size: 1.05rem; font-weight: 600; color: var(--cyan); }
+        .sub { color: var(--text-2); font-size: .88rem; }
+        .card-x { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1.2rem; }
+        .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .6rem; margin: 1rem 0; }
+        .tile { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem; }
+        .tile b { display: block; font-size: 1.5rem; font-family: var(--ui); } .tile span { color: var(--text-2); font-size: .8rem; }
+        .seg { display: inline-flex; border: 1px solid var(--border-hi); border-radius: 999px; overflow: hidden; }
+        .seg button { background: none; border: 0; color: var(--text-2); padding: .3rem .9rem; font-size: .85rem; }
+        .seg button.on { background: var(--cyan); color: #04121c; font-weight: 600; }
+        #chart { width: 100%; height: 360px; display: block; }
+        .legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .8rem; margin-top: .4rem; }
+        .legend label { cursor: pointer; color: var(--text-2); } .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-inline-end: .3rem; }
+        .tip { position: absolute; pointer-events: none; background: #0b1320; border: 1px solid var(--border-hi); border-radius: 8px; padding: .4rem .6rem; font-size: .78rem; display: none; z-index: 5; min-width: 160px; }
+        table.t { width: 100%; border-collapse: collapse; font-size: .84rem; }
+        table.t th { color: var(--text-2); font-weight: 500; text-align: right; border-bottom: 1px solid var(--border-hi); padding: .35rem .4rem; white-space: nowrap; }
+        table.t td { border-bottom: 1px solid var(--border); padding: .3rem .4rem; vertical-align: middle; }
+        table.t a { color: var(--text-1); }
+        input.form-control, select.form-select { background-color: #0b1320; color: var(--text-1); border-color: var(--border-hi); font-size: .85rem; }
+        .n { font-family: var(--mono); } .hint { color: var(--text-3); font-size: .76rem; }
+        .pos { color: var(--warn); } .neg { color: var(--ok); }
+        .st { font-size: .8rem; } .st.ok { color: var(--ok); } .st.err { color: var(--bad); }
+        .chip { display: inline-block; border: 1px solid var(--border-hi); border-radius: 999px; padding: .1rem .6rem; margin: .15rem; font-size: .8rem; }
+        .chip button { background: none; border: 0; color: var(--bad); padding: 0 0 0 .3rem; }
+    </style>
+</head>
+<body>
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1>📈 ניתוח עומסים ותרחישי "מה אם"</h1>
+            <div class="sub">נכון לדוח {{ as_of|il_date if as_of else '—' }}. עד חודש הדוח — בפועל (הדוח האחרון בכל חודש); ממנו והלאה — המודל: כל פרויקט מונח אחורה מיעד החשמול לפי הנחות היסוד.</div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/dashboard/projects/load/assumptions" class="btn btn-outline-info btn-sm">📐 הנחות יסוד</a>
+            <a href="/dashboard/projects/data-check" class="btn btn-outline-info btn-sm">🧪 בדיקת נתונים</a>
+        </div>
+    </div>
+
+    {% if not result %}
+    <div class="card-x">אין עדיין דוח שבועי טעון.</div>
+    {% else %}
+    <div class="tiles">
+        <div class="tile"><b class="n">{{ result.placed }}</b><span>מונחו על לוח הזמנים מתוך {{ total }} פעילים</span></div>
+        <div class="tile"><b class="n">{{ result.unplaced|length }}</b><span>לא מונחו — ראו למטה למה</span></div>
+        <div class="tile"><b class="n">{{ result.late|length }}</b><span>יעד לא מציאותי לפי ההנחות</span></div>
+        <div class="tile"><b class="n">{{ result.past_due_n }}</b><span>יעד שכבר עבר — הונחו קדימה</span></div>
+    </div>
+
+    <div class="card-x" style="position:relative">
+        <div class="d-flex justify-content-between flex-wrap gap-2 align-items-center">
+            <h2 class="mb-0">עומס חודשי</h2>
+            <div class="seg" id="views">
+                <button data-view="sector" class="on">לפי מגזר</button>
+                <button data-view="stage">לפי שלב</button>
+                <button data-view="resource">לפי משאב</button>
+            </div>
+        </div>
+        <div class="hint mt-1" id="view-hint">מספר פרויקטים בכל מגזר. "עבודה אזרחית והרכבות" נספר גם בפיקוח וגם בביצוע — אין לחבר בין הקווים.</div>
+        <svg id="chart" role="img" aria-label="גרף עומס חודשי"></svg>
+        <div class="tip" id="tip"></div>
+        <div class="legend" id="legend"></div>
+        <div class="hint mt-1">קו רציף = מצב קיים · קו מקווקו = התרחיש · הקו האנכי = חודש הדוח.</div>
+    </div>
+
+    <div class="card-x">
+        <h2>תרחיש "מה אם"</h2>
+        <div class="sub mb-2">השינויים חלים על עותק בלבד — הנתונים עצמם לא משתנים. דחייה = יעד החשמול זז; הקפאה = אין עומס מהחודש שנבחר, וכל מה שאחריו זז; ביטול = יוצא מהעומס.</div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input class="form-control form-control-sm" style="max-width:320px" id="w-proj" list="w-projects" placeholder="פרויקט (שם או מזהה)">
+            <datalist id="w-projects">{% for p in projects %}<option value="{{ p.identifier }}">{{ p.name }} · {{ p.stage or 'ללא שלב' }}</option>{% endfor %}</datalist>
+            <select class="form-select form-select-sm" style="max-width:130px" id="w-kind">
+                <option value="delay">דחייה</option><option value="freeze">הקפאה</option><option value="cancel">ביטול</option>
+            </select>
+            <input class="form-control form-control-sm n" style="max-width:90px" id="w-months" type="number" min="-60" max="60" value="6" title="חודשים">
+            <span class="hint">חודשים</span>
+            <input class="form-control form-control-sm" style="max-width:150px" id="w-from" type="month" title="הקפאה מחודש">
+            <button class="btn btn-outline-info btn-sm" id="w-add">➕ הוסף לתרחיש</button>
+        </div>
+        <div class="mt-2" id="w-list"></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+            <button class="btn btn-info btn-sm" id="w-run">▶ חשב תרחיש</button>
+            <button class="btn btn-outline-secondary btn-sm" id="w-clear">נקה</button>
+            <input class="form-control form-control-sm" style="max-width:240px" id="w-name" placeholder="שם לשמירה">
+            <button class="btn btn-outline-info btn-sm" id="w-save">💾 שמור תרחיש</button>
+            <span class="st" id="w-msg"></span>
+        </div>
+        {% if saved %}
+        <div class="mt-3"><span class="hint">תרחישים שמורים:</span>
+            {% for s in saved %}<button class="btn btn-link btn-sm w-load" data-i="{{ loop.index0 }}">{{ s.name }}</button><span class="hint">({{ s.as_of|il_date if s.as_of else '' }} · {{ s.by or '' }})</span>{% endfor %}
+        </div>
+        {% endif %}
+        <div class="mt-3" id="w-diff"></div>
+    </div>
+
+    {% set late = result.late %}
+    <details class="card-x" {% if late %}open{% endif %}>
+        <summary><b>יעד לא מציאותי לפי ההנחות ({{ late|length }})</b></summary>
+        <div class="sub my-2">היום + מה שנשאר מהשלב הנוכחי + השלבים עד חשמול, יוצא מאוחר מהיעד ביותר מחודש. או שהיעד אופטימי — או שההנחות שגויות.</div>
+        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>יעד</th><th>לפי ההנחות</th><th>פער (חודשים)</th></tr>
+            {% for f in late %}
+            <tr><td><a href="/dashboard/projects/p/{{ f.identifier }}">{{ f.name }}</a></td><td>{{ f.stage }}</td>
+                <td class="n">{{ f.fc|il_date }}</td><td class="n">{{ f.forward|il_date }}</td><td class="n">{{ (f.late_days / 30.44)|round(1) }}</td></tr>
+            {% endfor %}
+        </table>
+    </details>
+
+    <details class="card-x" {% if result.unplaced %}open{% endif %}>
+        <summary><b>לא מונחו על לוח הזמנים ({{ result.unplaced|length }})</b></summary>
+        <div class="sub my-2">לא נכנסים לגרף. השלמה: משך חסר — בהנחות היסוד; שלב או יעד — בקובץ האב.</div>
+        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>סיבה</th><th>שלבים בלי משך</th></tr>
+            {% for u in result.unplaced|sort(attribute='reason') %}
+            <tr><td><a href="/dashboard/projects/p/{{ u.identifier }}">{{ u.name }}</a></td><td>{{ u.stage or '—' }}</td>
+                <td>{{ reasons[u.reason] }}</td><td class="hint">{{ u.missing|join(' · ') }}</td></tr>
+            {% endfor %}
+        </table>
+    </details>
+    {% endif %}
+</div>
+
+{% if result %}
+<script>
+(function () {
+    const MONTHS = {{ months|tojson }}, AS_OF = {{ as_of.isoformat()|tojson }}, BASE = {{ result.series|tojson }};
+    const RES = {{ resources|tojson }}, SAVED = {{ saved|tojson }}, URL = "/dashboard/projects/load/scenario";
+    const PALETTE = ["#3987e5", "#d95926", "#199e70", "#c9a227", "#8b5cf6", "#e55b8a", "#4cc9f0", "#9ca3af", "#f97316", "#22c55e", "#eab308", "#a78bfa", "#14b8a6"];
+    const HINTS = { sector: 'מספר פרויקטים בכל מגזר. "עבודה אזרחית והרכבות" נספר גם בפיקוח וגם בביצוע — אין לחבר בין הקווים.',
+                    stage: "מספר פרויקטים בכל שלב.", resource: "סכום הכמות הנדרשת מכל משאב (לפי הנחות היסוד). בלי משאבים מוגדרים — ריק." };
+    const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("chart"), tip = document.getElementById("tip");
+    let view = "sector", scen = null, hidden = new Set(), changes = [];
+    const reportIdx = MONTHS.findIndex(function (m) { return m.slice(0, 7) === AS_OF.slice(0, 7); });
+    function label(k) { return view === "resource" ? (RES[k] || ("משאב " + k)) : k; }
+    function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+    function fmtMonth(m) { return m.slice(5, 7) + "/" + m.slice(2, 4); }
+    function draw() {
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        const W = svg.clientWidth || 900, H = 360, L = 40, R = 12, T = 12, B = 34;
+        svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+        const data = BASE[view] || {}, keys = Object.keys(data).sort();
+        const sc = scen ? (scen[view] || {}) : null;
+        let max = 1;
+        keys.concat(sc ? Object.keys(sc) : []).forEach(function (k) {
+            if (hidden.has(k)) return;
+            (data[k] || []).concat(sc && sc[k] ? sc[k] : []).forEach(function (v) { if (v > max) max = v; });
+        });
+        const x = function (i) { return W - R - (W - L - R) * i / (MONTHS.length - 1); };   // RTL: time runs right → left
+        const y = function (v) { return T + (H - T - B) * (1 - v / max); };
+        for (let g = 0; g <= 4; g++) {
+            const v = max * g / 4;
+            el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#1a2d47" }, svg);
+            const t = el("text", { x: L - 6, y: y(v) + 4, fill: "#64748b", "font-size": 10, "text-anchor": "end" }, svg); t.textContent = Math.round(v * 10) / 10;
+        }
+        MONTHS.forEach(function (m, i) {
+            if (m.slice(5, 7) === "01" || i === reportIdx) {
+                const t = el("text", { x: x(i), y: H - 12, fill: i === reportIdx ? "#00d4ff" : "#64748b", "font-size": 10, "text-anchor": "middle" }, svg);
+                t.textContent = i === reportIdx ? "דוח " + fmtMonth(m) : m.slice(0, 4);
+            }
+        });
+        if (reportIdx >= 0) el("line", { x1: x(reportIdx), x2: x(reportIdx), y1: T, y2: H - B, stroke: "#00d4ff", "stroke-dasharray": "2 3" }, svg);
+        const allKeys = Array.from(new Set(keys.concat(sc ? Object.keys(sc) : []))).sort();
+        allKeys.forEach(function (k, idx) {
+            if (hidden.has(k)) return;
+            const col = PALETTE[idx % PALETTE.length];
+            [[data[k], ""], [sc ? sc[k] : null, "6 4"]].forEach(function (pair) {
+                const vals = pair[0]; if (!vals) return;
+                const d = vals.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
+                el("path", { d: d, fill: "none", stroke: col, "stroke-width": pair[1] ? 2 : 2.2, "stroke-dasharray": pair[1], opacity: pair[1] ? 0.95 : 0.85 }, svg);
+            });
+        });
+        const hover = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+        const guide = el("line", { y1: T, y2: H - B, stroke: "#94a3b8", opacity: 0 }, svg);
+        hover.addEventListener("mousemove", function (ev) {
+            const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
+            const i = Math.max(0, Math.min(MONTHS.length - 1, Math.round((W - R - px) / (W - L - R) * (MONTHS.length - 1))));
+            guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("opacity", 0.5);
+            while (tip.firstChild) tip.removeChild(tip.firstChild);
+            const h = document.createElement("b"); h.textContent = fmtMonth(MONTHS[i]) + (i < reportIdx ? " · בפועל" : " · מודל"); tip.appendChild(h);
+            allKeys.forEach(function (k, idx) {
+                if (hidden.has(k)) return;
+                const a = data[k] ? data[k][i] : 0, b = sc && sc[k] ? sc[k][i] : null;
+                if (!a && !b) return;
+                const row = document.createElement("div");
+                const sw = document.createElement("span"); sw.style.color = PALETTE[idx % PALETTE.length]; sw.textContent = "● "; row.appendChild(sw);
+                row.appendChild(document.createTextNode(label(k) + ": " + a + (b !== null && b !== a ? " → " + b : "")));
+                tip.appendChild(row);
+            });
+            tip.style.display = "block";
+            const card = svg.parentElement.getBoundingClientRect();
+            tip.style.left = Math.min(ev.clientX - card.left + 12, card.width - 190) + "px"; tip.style.top = (ev.clientY - card.top + 12) + "px";
+        });
+        hover.addEventListener("mouseleave", function () { tip.style.display = "none"; guide.setAttribute("opacity", 0); });
+        const leg = document.getElementById("legend"); while (leg.firstChild) leg.removeChild(leg.firstChild);
+        allKeys.forEach(function (k, idx) {
+            const lab = document.createElement("label"), i = document.createElement("i");
+            i.style.background = PALETTE[idx % PALETTE.length]; lab.appendChild(i);
+            lab.appendChild(document.createTextNode(label(k))); if (hidden.has(k)) lab.style.opacity = 0.35;
+            lab.addEventListener("click", function () { hidden.has(k) ? hidden.delete(k) : hidden.add(k); draw(); });
+            leg.appendChild(lab);
+        });
+        if (!allKeys.length) { const t = el("text", { x: W / 2, y: H / 2, fill: "#64748b", "text-anchor": "middle" }, svg); t.textContent = "אין נתונים בתצוגה הזו"; }
+    }
+    document.querySelectorAll("#views button").forEach(function (b) {
+        b.addEventListener("click", function () {
+            document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); });
+            b.classList.add("on"); view = b.dataset.view; hidden = new Set();
+            document.getElementById("view-hint").textContent = HINTS[view]; draw(); renderDiff();
+        });
+    });
+    window.addEventListener("resize", draw);
+    // ---- scenario
+    const msg = document.getElementById("w-msg");
+    function status(ok, text) { msg.textContent = text; msg.className = "st " + (ok ? "ok" : "err"); }
+    const KIND = { delay: "דחייה", freeze: "הקפאה", cancel: "ביטול" };
+    function renderList() {
+        const box = document.getElementById("w-list"); while (box.firstChild) box.removeChild(box.firstChild);
+        changes.forEach(function (c, i) {
+            const chip = document.createElement("span"); chip.className = "chip";
+            chip.textContent = c.identifier + " · " + KIND[c.kind] + (c.kind !== "cancel" ? " " + c.months + " ח׳" : "") + (c.from ? " מ-" + c.from.slice(5, 7) + "/" + c.from.slice(0, 4) : "");
+            const x = document.createElement("button"); x.textContent = "✕"; x.title = "הסר";
+            x.addEventListener("click", function () { changes.splice(i, 1); renderList(); }); chip.appendChild(x); box.appendChild(chip);
+        });
+    }
+    document.getElementById("w-add").addEventListener("click", function () {
+        const id = document.getElementById("w-proj").value.trim(), kind = document.getElementById("w-kind").value;
+        const months = parseInt(document.getElementById("w-months").value || "0", 10), from = document.getElementById("w-from").value;
+        if (!id) { status(false, "בחר פרויקט"); return; }
+        if (kind !== "cancel" && !months) { status(false, "כמה חודשים?"); return; }
+        changes.push({ identifier: id, kind: kind, months: kind === "cancel" ? 0 : months, from: kind === "freeze" && from ? from + "-01" : null });
+        renderList(); status(true, "");
+    });
+    document.getElementById("w-clear").addEventListener("click", function () { changes = []; scen = null; renderList(); draw(); renderDiff(); status(true, ""); });
+    let lastDiff = null;
+    function renderDiff() {
+        const box = document.getElementById("w-diff"); while (box.firstChild) box.removeChild(box.firstChild);
+        if (!lastDiff) return;
+        const d = lastDiff[view] || {}, keys = Object.keys(d).sort();
+        if (!keys.length) { const p = document.createElement("div"); p.className = "hint"; p.textContent = "בתצוגה הזו התרחיש לא משנה דבר."; box.appendChild(p); return; }
+        const tbl = document.createElement("table"); tbl.className = "t";
+        const cols = MONTHS.map(function (m, i) { return i; }).filter(function (i) { return keys.some(function (k) { return d[k][i]; }); });
+        const head = document.createElement("tr"); const h0 = document.createElement("th"); h0.textContent = "שינוי מול המצב הקיים"; head.appendChild(h0);
+        cols.forEach(function (i) { const th = document.createElement("th"); th.textContent = fmtMonth(MONTHS[i]); head.appendChild(th); });
+        tbl.appendChild(head);
+        keys.forEach(function (k) {
+            const tr = document.createElement("tr"); const td0 = document.createElement("td"); td0.textContent = label(k); tr.appendChild(td0);
+            cols.forEach(function (i) { const td = document.createElement("td"); const v = d[k][i]; td.className = "n " + (v > 0 ? "pos" : v < 0 ? "neg" : ""); td.textContent = v ? (v > 0 ? "+" : "") + v : ""; tr.appendChild(td); });
+            tbl.appendChild(tr);
+        });
+        const wrap = document.createElement("div"); wrap.style.overflowX = "auto"; wrap.appendChild(tbl); box.appendChild(wrap);
+    }
+    async function post(body) {
+        try { const r = await fetch(URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
+              return await r.json(); } catch (e) { return { ok: false, error: "אין חיבור לשרת" }; }
+    }
+    document.getElementById("w-run").addEventListener("click", async function () {
+        if (!changes.length) { status(false, "התרחיש ריק"); return; }
+        status(true, "מחשב…");
+        const res = await post({ changes: changes });
+        if (!res.ok) { status(false, res.error || "נכשל"); return; }
+        scen = res.series; lastDiff = res.diff; draw(); renderDiff();
+        status(true, "✓ חושב · " + res.placed + " פרויקטים מונחו");
+    });
+    document.getElementById("w-save").addEventListener("click", async function () {
+        const name = document.getElementById("w-name").value.trim();
+        const res = await post({ changes: changes, save: true, name: name });
+        status(res.ok, res.ok ? "✓ נשמר — יופיע ברשימה אחרי רענון" : (res.error || "נכשל"));
+    });
+    document.querySelectorAll(".w-load").forEach(function (b) {
+        b.addEventListener("click", function () { changes = JSON.parse(JSON.stringify(SAVED[+b.dataset.i].changes)); renderList(); document.getElementById("w-run").click(); });
+    });
+    draw();
+})();
+</script>
+{% endif %}
+</body>
+</html>
