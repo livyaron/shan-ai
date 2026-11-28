@@ -136,7 +136,9 @@
     function drawLine(svg, vals, max, W, H, pad, opts) {
         const x = function (i) { return W - pad.r - (W - pad.l - pad.r) * i / Math.max(1, vals.length - 1); };
         const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
-        const d = vals.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
+        let d = "", pen = false;
+        vals.forEach(function (v, i) { if (v === null || v === undefined) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1) + " "; pen = true; });
+        d = d.trim() || "M0 0";
         if (opts.area) el("path", { d: d + " L" + x(vals.length - 1) + " " + y(0) + " L" + x(0) + " " + y(0) + " Z", fill: opts.area }, svg);
         const p = el("path", { d: d, fill: "none", stroke: opts.stroke, "stroke-width": opts.width || 2, "stroke-linecap": "round",
                                "stroke-linejoin": "round", "stroke-dasharray": opts.dash || "", filter: opts.filter || "" }, svg);

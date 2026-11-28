@@ -238,7 +238,9 @@ def _need(req: dict, ptype: str | None, station: str, stage: str) -> dict[int, f
 def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list[date], as_of: date,
            actual: dict[date, list[tuple[str | None, str, str]]], req: dict) -> dict[str, Any]:
     """Monthly counts by stage / sector and demand by resource. Pure.
-    actual[month] = [(ptype, station, stage)] for months before the report month."""
+    Up to and including the report month: ACTUAL (`actual[month]` = [(ptype,
+    station, stage)]); a month with no report before it is None — never 0.
+    After the report month: the MODEL."""
     by = {"stage": defaultdict(lambda: [0] * len(months)), "sector": defaultdict(lambda: [0] * len(months)),
           "resource": defaultdict(lambda: [0.0] * len(months))}
 
@@ -251,8 +253,11 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
 
     report_month = _month_start(as_of)
     by_ident = {p["identifier"]: p for p in projects}
+    missing: list[int] = []
     for i, m in enumerate(months):
-        if m < report_month:
+        if m <= report_month:
+            if m not in actual:
+                missing.append(i)
             for ptype, station, stage in actual.get(m, []):
                 add(i, ptype, station, stage)
             continue
@@ -263,24 +268,33 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
                 if a <= mid < b:
                     add(i, p.get("ptype"), p.get("station") or la.ALL, s)
                     break
-    return {k: {kk: list(vv) for kk, vv in v.items()} for k, v in by.items()}
+    out = {k: {kk: list(vv) for kk, vv in v.items()} for k, v in by.items()}
+    for view in out.values():
+        for vals in view.values():
+            for i in missing:
+                vals[i] = None
+    return out
 
 
 def actual_by_month(snaps: pd.DataFrame, classes: dict, months: list[date], as_of: date
                     ) -> dict[date, list[tuple[str | None, str, str]]]:
-    """The last report of each past month: who was in which stage. Pure."""
+    """Each month up to the report month: who was in which stage, by the last
+    report on or before the month's end — a month with no report of its own
+    carries the previous one (the weekly file is the only source); a month
+    before the first report is absent. Pure."""
     if snaps.empty:
         return {}
     report_month = _month_start(as_of)
     out = {}
     dates = sorted(snaps["report_date"].unique())
     for m in months:
-        if m >= report_month:
+        if m > report_month:
             break
-        inside = [d for d in dates if _month_start(d) == m]
-        if not inside:
+        end = add_months(m, 1) - timedelta(days=1)
+        before = [d for d in dates if d <= end]
+        if not before:
             continue
-        rows = snaps[snaps["report_date"] == inside[-1]]
+        rows = snaps[snaps["report_date"] == before[-1]]
         out[m] = [(*classes.get(pid, (None, la.ALL)), ss.normalize_stage(st))
                   for pid, st in zip(rows["project_id"], rows["stage"]) if not ss.is_closed(st)]
     return out
@@ -327,7 +341,7 @@ def diff(baseline: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
             b = groups.get(key)
             n = len(a or b)
             a, b = a or [0] * n, b or [0] * n
-            delta = [round(y - x, 2) for x, y in zip(a, b)]
+            delta = [round((y or 0) - (x or 0), 2) for x, y in zip(a, b)]
             if any(delta):
                 out[view][key] = delta
     return out
