@@ -38,7 +38,6 @@
         .delta { font-family: var(--mono); font-weight: 600; } .delta.up { color: var(--warn); } .delta.dn { color: var(--ok); }
         .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 1.1rem 1.2rem; margin-top: 1.1rem; position: relative; }
         #big { width: 100%; height: 330px; display: block; }
-        .zoom-card #big { height: 55vh; }
         .zoom-card .panel { max-height: none; }
         .years { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7rem; margin-top: .6rem; }
         .yr { border: 1px solid var(--border); border-radius: 12px; padding: .6rem .75rem; }
@@ -181,7 +180,7 @@
         document.getElementById("p-title").textContent = s.icon + " " + s.name + " · " + sector;
         document.getElementById("p-rule").textContent = s.rule;
         const svg = document.getElementById("big"); clear(svg);
-        const big = !!svg.closest(".zoom-card");
+        const big = false;
         const W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .55) : 330, pad = { l: 40, r: 12, t: 14, b: 30 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
         const a = slice(D.baseline), b = slice(s.series);
@@ -231,7 +230,7 @@
             a2.href = "/dashboard/projects/p/" + encodeURIComponent(p.identifier); h("td", "hint", p.why, r);
         });
     }
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(panel, 150); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (!document.querySelector(".zoom-ov")) panel(); }, 150); });
     chips(); cards(); panel();
 })();
 </script>

@@ -62,7 +62,7 @@
         let closed = false;
         const done = () => {
             if (closed) return; closed = true;
-            if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); }
+            if (placeholder && current) { placeholder.replaceWith(current); current.classList.remove('zoom-live'); current.style.zoom = ''; current.style.width = ''; }
             placeholder = null; current = null;
             ov.remove(); body.classList.remove('zoom-open');
             if (window.Load3D.onClose) window.Load3D.onClose();
@@ -70,7 +70,7 @@
         };
         if (REDUCED || !G) return done();
         G.to(ov, { opacity: 0, duration: .3 });
-        G.to(card, { rotateX: -10, scale: .9, z: -160, opacity: 0, duration: .35, ease: 'power2.in', onComplete: done });
+        G.to(card, { scale: .92, y: 30, opacity: 0, duration: .3, ease: 'power2.in', onComplete: done });
         setTimeout(done, 600);   // a tab in the background pauses the animation — close anyway
     }
     function onKey(e) { if (e.key === 'Escape') close(); }
@@ -86,16 +86,19 @@
         document.documentElement.appendChild(ov); body.classList.add('zoom-open');
         ov.addEventListener('click', e => { if (e.target === ov || e.target === x) close(); });
         document.addEventListener('keydown', onKey);
-        const drawn = window.Load3D.drawer && window.Load3D.drawer(el, host);
-        if (!drawn) {
-            current = el; placeholder = document.createComment('zoom');
-            el.replaceWith(placeholder); el.classList.add('zoom-live'); host.appendChild(el);
-            redraw();
-        }
+        // the graph moves as it is — same drawing, same layout — and is
+        // magnified as a whole (CSS zoom), so text, marks and spacing grow together
+        const w = el.offsetWidth, hgt = el.offsetHeight;
+        current = el; placeholder = document.createComment('zoom');
+        el.replaceWith(placeholder); el.classList.add('zoom-live'); el.style.width = w + 'px';
+        host.appendChild(el);
+        const aw = host.clientWidth - 8, ah = host.clientHeight - 8;
+        let f = Math.min(aw / w, ah / hgt, 2.4);
+        if (hgt * Math.min(aw / w, 2.4) > ah && ah / hgt < 1) f = Math.min(1, aw / w);   // taller than the screen: fit the width, scroll
+        el.style.zoom = Math.max(f, .5).toFixed(3);
         if (REDUCED || !G) return;
-        G.fromTo(ov, { opacity: 0 }, { opacity: 1, duration: .35 });
-        G.fromTo(card, { rotateX: 14, scale: .82, z: -260, opacity: 0, transformPerspective: 1400 },
-            { rotateX: 0, scale: 1, z: 0, opacity: 1, duration: .75, ease: 'expo.out' });
+        G.fromTo(ov, { opacity: 0 }, { opacity: 1, duration: .3 });
+        G.fromTo(card, { scale: .86, y: 40, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: .55, ease: 'expo.out', clearProps: 'transform' });
     }
     function arm(root) {
         if (!ZOOM && !document.querySelector('[data-zoom-me]')) return;
