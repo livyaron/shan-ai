@@ -1151,6 +1151,25 @@ async def remove_excluded(session, actor=None) -> dict[str, list[dict[str, Any]]
     return {"removed": removed, "kept": kept}
 
 
+async def align_storage_types(session) -> int:
+    """Linked lessons projects whose file stage makes them energy-storage
+    (`master_type`) but whose type says otherwise → energy_storage, one log
+    line each. The same change the next live sync makes; run at startup so it
+    does not wait for an upload (user 2026-11-28). Idempotent; commits."""
+    rows = (await session.execute(text(
+        "SELECT lp.id, lp.name, p.project_identifier AS identifier, p.stage FROM lessons.projects lp "
+        "JOIN public.projects p ON p.project_identifier = lp.shan_project_identifier AND p.is_active "
+        "WHERE lp.project_type IS DISTINCT FROM :t"), {"t": ENERGY_STORAGE_TYPE})).mappings().all()
+    todo = [r for r in rows if master_type({"stage": r["stage"]}) == ENERGY_STORAGE_TYPE]
+    for r in todo:
+        await session.execute(text("UPDATE lessons.projects SET project_type = :t WHERE id = :p"),
+                              {"t": ENERGY_STORAGE_TYPE, "p": r["id"]})
+        await _log(session, None, "project_type_set", r["id"], r["name"],
+                   f"סוג פרויקט: {TYPE_LABELS[ENERGY_STORAGE_TYPE]} — שלב הסכם- אגירת אנרגיה ({r['identifier']})")
+    await session.commit()
+    return len(todo)
+
+
 async def sync_from_file(session, actor=None) -> dict[str, Any]:
     """Bring the lessons module up to date with the file just synced LIVE
     (never a history replay — the caller checks). Updates linked projects,

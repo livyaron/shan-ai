@@ -554,3 +554,34 @@ def test_the_energy_storage_stage_makes_an_energy_storage_project():
     assert lpl.fields_for(m, None, None)["project_type"] == "energy_storage"
     assert lpl.master_type({**MASTER, "project_type": "הרחבה"}) == "expansion"
     assert lpl.missing_fields({**MASTER, "stage": "הסכם- אגירת אנרגיה", "project_type": None}) == []
+
+
+def test_align_storage_types_updates_only_the_storage_stage():
+    import asyncio
+
+    class _R:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.rows
+
+    class _S:
+        def __init__(self):
+            self.sql, self.committed = [], False
+
+        async def execute(self, stmt, params=None):
+            self.sql.append((str(stmt), params))
+            return _R([{"id": 1, "name": "א", "identifier": "P-1", "stage": "הסכם- אגירת אנרגיה"},
+                       {"id": 2, "name": "ב", "identifier": "P-2", "stage": "תכנון"}])
+
+        async def commit(self):
+            self.committed = True
+
+    s = _S()
+    assert asyncio.run(lpl.align_storage_types(s)) == 1 and s.committed
+    updates = [p for q, p in s.sql if q.startswith("UPDATE lessons.projects")]
+    assert updates == [{"t": "energy_storage", "p": 1}]
