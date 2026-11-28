@@ -253,7 +253,7 @@
     } else once();
     list();
     if (location.hash === '#risks') setTimeout(() => sec.scrollIntoView({ behavior: MOTION ? 'smooth' : 'auto' }), 300);
-    let rz; addEventListener('resize', () => { if (document.querySelector('.zoom-ov')) return; clearTimeout(rz); rz = setTimeout(() => { if (!drawn) return; scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
+    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!drawn) return; scatter(); columns('rk-past', PAST.move_sizes, 'דחיות'); columns('rk-fut', F.buckets, 'פרויקטים'); gauge(); }, 120); });
 })();
 </script>
 {% endif %}

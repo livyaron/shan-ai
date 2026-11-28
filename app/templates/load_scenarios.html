@@ -230,7 +230,7 @@
             a2.href = "/dashboard/projects/p/" + encodeURIComponent(p.identifier); h("td", "hint", p.why, r);
         });
     }
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (!document.querySelector(".zoom-ov")) panel(); }, 150); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(panel, 150); });
     chips(); cards(); panel();
 })();
 </script>

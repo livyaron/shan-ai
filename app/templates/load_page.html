@@ -544,7 +544,7 @@
     document.querySelectorAll("#views button").forEach(function (b) {
         b.addEventListener("click", function () { document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.view; drawMulti(); drawHeat(); renderDiff(); });
     });
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (document.querySelector(".zoom-ov")) return; drawMulti(); drawFc(); drawTargets(); }, 180); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawFc(); drawTargets(); }, 180); });
     // ---- scenario builder
     const msg = document.getElementById("w-msg");
     function status(ok, text) { msg.textContent = text; msg.className = "st " + (ok ? "ok" : "err"); }
