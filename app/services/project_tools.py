@@ -55,6 +55,30 @@ def _type_sort_key(project: dict) -> int:
     return _TYPE_PRIORITY.get((project.get("project_type") or "").strip(), 2)
 
 
+def _disambig_candidates(matches: list[dict]) -> list[dict]:
+    """One button per project. Same-name projects differ by type and identifier,
+    so both go into the label."""
+    out = []
+    for p in sorted(matches, key=_type_sort_key):
+        name = p.get("name") or p["project_identifier"]
+        extra = " · ".join(x for x in (p.get("project_type") or "", p["project_identifier"]) if x)
+        out.append({"id": p["project_identifier"], "name": f"{name} · {extra}" if extra else name})
+    return out
+
+
+async def _with_project_memories(answer: str, project_db_id: Optional[int], session: AsyncSession) -> str:
+    """Append only the facts linked to this project — nothing from other projects."""
+    if not project_db_id:
+        return answer
+    from app.services import memory_service
+    import html as _html_mod
+    notes = await memory_service.get_project_memories(project_db_id, session)
+    if not notes:
+        return answer
+    return answer + "\n\n🧠 <b>מהזיכרון הארגוני:</b>\n" + _html_mod.escape(
+        memory_service.format_project_memories(notes))
+
+
 # ── DB query tools ─────────────────────────────────────────────────────────
 
 async def find_projects_by_identifier(identifier: str, session: AsyncSession) -> list[dict]:
@@ -644,33 +668,13 @@ async def answer_project_query(
                 data = matches[0]
                 user_data["last_project"] = data["project_identifier"]
                 answer = _format_project_card(data, 1, 1)
-                if memory_context:
-                    # Direct card (no LLM) — surface the taught facts under it,
-                    # without the LLM-prompt header line
-                    import html as _html_mod
-                    facts = memory_context.split("\n", 1)[1] if "\n" in memory_context else memory_context
-                    answer += "\n\n🧠 <b>מהזיכרון הארגוני:</b>\n" + _html_mod.escape(facts)
+                # Direct card (no LLM) — only facts linked to this project go under it
+                answer = await _with_project_memories(answer, data.get("id"), session)
                 log_id = await _log_query(text, answer, intent, data["project_identifier"], session, user_id)
                 return answer, log_id
             else:
-                # Multiple matches → list sorted by type: הקמה, הרחבה, then the rest
-                matches = sorted(matches, key=_type_sort_key)
-                # 2–4 ambiguous matches → signal disambiguation to the caller
-                if 2 <= len(matches) <= 4:
-                    candidates = [{"id": p["project_identifier"], "name": p["name"] or p["project_identifier"]} for p in matches]
-                    return f"__DISAMBIG__:{json.dumps(candidates, ensure_ascii=False)}", None
-                # 5+ matches — show all cards (original behaviour)
-                user_data.pop("last_project", None)
-                current_project_id = None
-                overflow_note = "\n\n⚠️ מוצגים 10 ראשונים בלבד — יש עוד תוצאות." if len(matches) == 10 else ""
-                divider = "\n━━━━━━━━━━━━━━━━━━\n"
-                cards = divider.join(
-                    _format_project_card(p, i + 1, len(matches))
-                    for i, p in enumerate(matches)
-                )
-                answer = cards + overflow_note
-                log_id = await _log_query(text, answer, intent, None, session, user_id)
-                return answer, log_id
+                # Multiple matches → one button per project (הקמה, הרחבה, then the rest)
+                return f"__DISAMBIG__:{json.dumps(_disambig_candidates(matches), ensure_ascii=False)}", None
 
         elif intent == "by_manager":
             if not param:
@@ -687,19 +691,11 @@ async def answer_project_query(
                 data_p = project_first[0]
                 user_data["last_project"] = data_p["project_identifier"]
                 answer = _format_project_card(data_p, 1, 1)
-                if memory_context:
-                    import html as _html_mod
-                    facts = memory_context.split("\n", 1)[1] if "\n" in memory_context else memory_context
-                    answer += "\n\n🧠 <b>מהזיכרון הארגוני:</b>\n" + _html_mod.escape(facts)
+                answer = await _with_project_memories(answer, data_p.get("id"), session)
                 log_id = await _log_query(text, answer, "by_identifier", data_p["project_identifier"], session, user_id)
                 return answer, log_id
             elif 2 <= len(project_first) <= 4:
-                project_first = sorted(project_first, key=_type_sort_key)
-                candidates = [
-                    {"id": p["project_identifier"], "name": p["name"] or p["project_identifier"]}
-                    for p in project_first
-                ]
-                return f"__DISAMBIG__:{json.dumps(candidates, ensure_ascii=False)}", None
+                return f"__DISAMBIG__:{json.dumps(_disambig_candidates(project_first), ensure_ascii=False)}", None
             else:
                 # 0 or ≥5 project matches — proceed with manager search
                 data = await search_by_manager(param, session)

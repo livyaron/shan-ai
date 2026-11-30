@@ -269,6 +269,37 @@ def format_memory_context(notes: list[MemoryNote]) -> str:
     return "\n".join(lines)
 
 
+async def get_project_memories(
+    project_id: int,
+    session: AsyncSession,
+    limit: int = 8,
+) -> list[MemoryNote]:
+    """Facts linked to this one project (project_id) — never semantic neighbours.
+
+    Used under a project card: only what was recorded about that project belongs there.
+    """
+    try:
+        return (await session.execute(
+            select(MemoryNote)
+            .where(_active_clause())
+            .where(MemoryNote.project_id == project_id)
+            .order_by(MemoryNote.created_at.desc())
+            .limit(limit)
+        )).scalars().all()
+    except Exception as e:
+        logger.warning(f"get_project_memories failed: {e}")
+        return []
+
+
+def format_project_memories(notes: list[MemoryNote]) -> str:
+    """Numbered fact lines (no header) for the block under a project card."""
+    lines = []
+    for i, n in enumerate(notes, 1):
+        stamp = n.created_at.strftime("%d.%m.%Y") if n.created_at else ""
+        lines.append(f"{i}. [{stamp}] {(n.content or '')[:300]}")
+    return "\n".join(lines)
+
+
 async def list_memories(
     session: AsyncSession,
     topic: str = "",

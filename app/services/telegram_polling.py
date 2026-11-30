@@ -1167,19 +1167,18 @@ class TelegramPollingBot:
                         candidates = _json.loads(result.answer)
                         # Store list (not original text) — callback resolves by index to avoid 64-byte limit
                         _awaiting_disambiguation[telegram_id] = candidates
-                        buttons = []
-                        row = []
-                        for i, c in enumerate(candidates):
-                            label = c.get("name") if isinstance(c, dict) else c
-                            row.append(InlineKeyboardButton(f"📁 {label}", callback_data=f"disambig:{i}"))
-                            if len(row) == 2:
-                                buttons.append(row)
-                                row = []
-                        if row:
-                            buttons.append(row)
+                        # One button per row — one under the other, never side by side
+                        buttons = [
+                            [InlineKeyboardButton(
+                                f"📁 {c.get('name') if isinstance(c, dict) else c}",
+                                callback_data=f"disambig:{i}")]
+                            for i, c in enumerate(candidates)
+                        ]
                         buttons.append([InlineKeyboardButton("🔙 ביטול", callback_data="disambig:__cancel__")])
+                        # find_projects_by_identifier caps at 10
+                        overflow = "\n⚠️ מוצגים 10 ראשונים בלבד — חדד את השם." if len(candidates) >= 10 else ""
                         await update.message.reply_text(
-                            "‏🔍 מצאתי מספר פרויקטים תואמים — על איזה מהם התכוונת?",
+                            f"‏🔍 מצאתי {len(candidates)} פרויקטים תואמים — על איזה מהם התכוונת?{overflow}",
                             reply_markup=InlineKeyboardMarkup(buttons),
                         )
                         return
