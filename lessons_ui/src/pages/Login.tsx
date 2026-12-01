@@ -113,6 +113,14 @@ const Login = () => {
         return;
       }
       store.set(String(picked.id));
+      // Did the browser keep the session? Android once dropped it and the app just
+      // showed this screen again with no word of why (2026-12-01).
+      const check = await fetch(`/login/check.json?u=${picked.id}`, { credentials: "same-origin", cache: "no-store" });
+      if (!check.ok) {
+        const why = await check.json().catch(() => ({}));
+        setError(why.error || "הדפדפן לא שמר את החיבור. נסה בכרום עצמו.");
+        return;
+      }
       // A full load, so every screen starts from the new session.
       window.location.replace("/lessons/");
     } catch {

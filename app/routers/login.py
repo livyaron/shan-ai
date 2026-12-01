@@ -151,9 +151,7 @@ async def login(
     if error:
         return RedirectResponse("/login?error=" + error.replace(" ", "+") + _next_qs(next), status_code=303)
 
-    response = RedirectResponse(url=safe_next(next) or "/dashboard/", status_code=303)
-    _set_session(response, user, ACCESS_TOKEN_EXPIRE_DAYS)
-    return response
+    return _signed_in(user, next)
 
 
 # Hebrew keyboard → the English key under the same finger (the Israeli standard layout).
@@ -203,6 +201,53 @@ def _is_initial_password(password: str) -> bool:
     from app.utils.auth import DEFAULT_PASSWORD
 
     return password == DEFAULT_PASSWORD
+
+
+def _signed_in(user: User, next: str | None) -> RedirectResponse:
+    """A right password → the session cookie, then /login/check: a browser that drops the
+    cookie used to land back on the login page with no word of why (Android, 2026-12-01)."""
+    response = RedirectResponse(url=f"/login/check?u={user.id}" + _next_qs(next), status_code=303)
+    _set_session(response, user, ACCESS_TOKEN_EXPIRE_DAYS)
+    return response
+
+
+NO_COOKIE_ERROR = ("הסיסמה נכונה, אבל הדפדפן לא שמר את החיבור (עוגיות חסומות). "
+                   "פתח את הקישור בכרום עצמו, או אפשר עוגיות לאתר בהגדרות הדפדפן")
+
+
+def _ua_family(request: Request) -> str:
+    """Browser family only — enough to tell Chrome from an in-app WebView, nothing identifying."""
+    ua = request.headers.get("user-agent", "")
+    for mark in ("SamsungBrowser", "Telegram", "WhatsApp", "FBAN", "FB_IAB", "Instagram", "EdgA", "Firefox",
+                 "MiuiBrowser", "HuaweiBrowser", "OPR", "; wv)", "CriOS", "Chrome", "Safari"):
+        if mark in ua:
+            return mark.strip("; )")
+    return "other"
+
+
+def _has_session(request: Request) -> bool:
+    from app.utils.session import verify_token
+    token = request.cookies.get("access_token")
+    return bool(token and verify_token(token))
+
+
+@router.get("/login/check")
+async def login_check(request: Request, u: int | None = None, next: str | None = None):
+    """The step after a right password: did the session cookie come back? If not, say so."""
+    if _has_session(request):
+        return RedirectResponse(url=safe_next(next) or "/dashboard/", status_code=303)
+    logger.warning("LOGIN_NO_COOKIE user=%s via=form device=%s browser=%s", u, _device(request), _ua_family(request))
+    return RedirectResponse("/login?error=" + quote(NO_COOKIE_ERROR) + _next_qs(next), status_code=303)
+
+
+@router.get("/login/check.json")
+async def login_check_json(request: Request, u: int | None = None) -> JSONResponse:
+    """The same check for the lessons app's own login (it signs in with fetch)."""
+    if _has_session(request):
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    logger.warning("LOGIN_NO_COOKIE user=%s via=app device=%s browser=%s", u, _device(request), _ua_family(request))
+    return JSONResponse({"ok": False, "error": NO_COOKIE_ERROR}, status_code=401,
+                        headers={"Cache-Control": "no-store"})
 
 
 def _set_session(response, user: User, days: int) -> None:
@@ -266,9 +311,7 @@ async def new_password(
     _codes.pop(user_id, None)
     logger.info("password setup: user %s set a personal password", user.id)
 
-    response = RedirectResponse(url=safe_next(next) or "/dashboard/", status_code=303)
-    _set_session(response, user, ACCESS_TOKEN_EXPIRE_DAYS)
-    return response
+    return _signed_in(user, next)
 
 
 def remember_days() -> int:
