@@ -136,13 +136,14 @@ async def login_page(request: Request, session: AsyncSession = Depends(get_db_se
 
 @router.post("/login")
 async def login(
+    request: Request,
     user_id: int = Form(...),
     password: str = Form(...),
     next: str | None = Form(None),
     session: AsyncSession = Depends(get_db_session),
 ):
     """Authenticate user selected from list."""
-    user, error = await _check_credentials(session, user_id, password)
+    user, error = await _check_credentials(session, user_id, password, request, "form")
     if not error and _is_initial_password(password):
         error = await start_password_setup(user)
         if not error:
@@ -155,7 +156,30 @@ async def login(
     return response
 
 
-async def _check_credentials(session: AsyncSession, user_id: int, password: str) -> tuple[User | None, str | None]:
+# Hebrew keyboard → the English key under the same finger (the Israeli standard layout).
+_HE_TO_EN = str.maketrans("קראטוןםפשדגכעיחלךףזסבהנמצתץ", "ertyuiopasdfghjkl;zxcvbnm,.")
+
+
+def _device(request: Request | None) -> str:
+    ua = (request.headers.get("user-agent", "") if request is not None else "").lower()
+    return "android" if "android" in ua else "ios" if ("iphone" in ua or "ipad" in ua) else "other"
+
+
+def failure_hints(password: str, password_hash: str, verify) -> dict[str, bool]:
+    """Why a password may have failed — properties only, never the password or its length.
+    Answers "wrong password on Android, right on iPhone" (2026-12-01) from the log alone."""
+    stripped = password.strip()
+    return {
+        "edge_space": stripped != password,
+        "strip_ok": stripped != password and verify(stripped, password_hash),
+        "hebrew_chars": any("\u0590" <= ch <= "\u05ff" for ch in password),
+        "hebrew_layout_ok": password.translate(_HE_TO_EN) != password and verify(password.translate(_HE_TO_EN), password_hash),
+        "case_flipped_ok": password[:1].isupper() and verify(password[:1].lower() + password[1:], password_hash),
+    }
+
+
+async def _check_credentials(session: AsyncSession, user_id: int, password: str,
+                             request: Request | None = None, via: str = "") -> tuple[User | None, str | None]:
     """The one password check — the HTML form and the app login both use it."""
     from app.utils.auth import verify_password
 
@@ -168,6 +192,8 @@ async def _check_credentials(session: AsyncSession, user_id: int, password: str)
         return None, "סיסמה לא הוגדרה. פנה למנהל"
     if not verify_password(password, user.password_hash):
         _failures[user_id].append(time.monotonic())
+        logger.warning("LOGIN_FAILED user=%s via=%s device=%s hints=%s", user_id, via, _device(request),
+                       failure_hints(password, user.password_hash, verify_password))
         return None, "סיסמה שגויה"
     _failures.pop(user_id, None)
     return user, None
@@ -273,8 +299,8 @@ class AppLogin(BaseModel):
 
 
 @router.post("/login/app")
-async def login_app(body: AppLogin, session: AsyncSession = Depends(get_db_session)) -> JSONResponse:
-    user, error = await _check_credentials(session, body.user_id, body.password)
+async def login_app(body: AppLogin, request: Request, session: AsyncSession = Depends(get_db_session)) -> JSONResponse:
+    user, error = await _check_credentials(session, body.user_id, body.password, request, "app")
     if error:
         return JSONResponse({"ok": False, "error": error}, status_code=429 if error == LOCKED_ERROR else 401)
     if _is_initial_password(body.password):

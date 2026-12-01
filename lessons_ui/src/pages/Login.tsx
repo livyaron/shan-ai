@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Lightbulb, Loader2, Search } from "lucide-react";
+import { Eye, EyeOff, Lightbulb, Loader2, Search } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,8 @@ const Login = () => {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<LoginUser | null>(null);
   const [password, setPassword] = useState("");
+  // Android keeps the Hebrew keyboard in a password field and may fill a saved password silently.
+  const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -201,17 +203,32 @@ const Login = () => {
               <>
                 <div className="space-y-2">
                   <Label htmlFor="login-password">סיסמה</Label>
-                  <Input
-                    id="login-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    enterKeyHint="go"
-                    autoFocus
-                    required
-                    className="h-12 text-base"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      dir="ltr"
+                      enterKeyHint="go"
+                      autoFocus
+                      required
+                      className="h-12 text-base pl-12"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
+                      aria-pressed={showPassword}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 p-2 text-muted-foreground"
+                    >
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
                 </div>
                 {rememberDays > NORMAL_DAYS && (
                   <div className="flex items-center gap-3">
