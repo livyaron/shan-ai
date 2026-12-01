@@ -150,7 +150,7 @@ async def test_html_login_keeps_its_behaviour(db):
         assert r.headers["location"].endswith("&next=/lessons/")
         r = await c.post("/login", data={"user_id": 1, "password": "right", "next": "/lessons/"},
                          follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/lessons/"
+    assert r.status_code == 303 and r.headers["location"] == "/login/check?u=1&next=/lessons/"   # then on to /lessons/
     assert _max_age(r) == 7 * 86400
 
 

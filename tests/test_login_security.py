@@ -129,9 +129,17 @@ async def test_code_plus_a_personal_password_gets_in(world):
         assert session.commits == 0
 
         r = await c.post("/login/new-password", data=form, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/dashboard/"
+        assert r.status_code == 303 and r.headers["location"] == "/login/check?u=1"
         cookie = r.headers["set-cookie"].lower()
         assert "access_token" in cookie and "httponly" in cookie and "samesite=lax" in cookie
+        # the cookie came back → on to the dashboard; a browser that dropped it → told why
+        ok = await c.get("/login/check?u=1", follow_redirects=False)
+        assert ok.status_code == 303 and ok.headers["location"] == "/dashboard/"
+        c.cookies.clear()
+        lost = await c.get("/login/check?u=1&next=/lessons/", follow_redirects=False)
+        assert lost.headers["location"].startswith("/login?error=") and lost.headers["location"].endswith("&next=/lessons/")
+        js = await c.get("/login/check.json?u=1")
+        assert js.status_code == 401 and js.json()["error"] == lg.NO_COOKIE_ERROR
     user = session.users[1]
     assert verify_password("long-enough-1", user.password_hash) and user.password_is_default is False
     assert session.commits == 1 and 1 not in lg._codes  # the code is single-use
