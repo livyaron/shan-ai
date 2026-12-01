@@ -19,7 +19,7 @@ Condensed 2026-11-16. Full text with history: `docs/rules-history/lessons.md` �
 - Module lessons and `lessons_learned` stay separate. Never create Shan-AI users; never link people or projects by name.
 - **Ship: PR, merged automatically once CI is green** (user 2026-10-16); the standard deploy-verify rules apply.
 - UI: built in the Docker stage `ui`, served by `lessons_spa.py` at `/lessons/`; never commit `dist/`.
-- Phone app: `/lessons/login` is the module's own login and the only app route open without a session besides `index.html` (gating `index.html` caused the Android login loop). `LESSONS_REMEMBER_DAYS` (default 7) is raised only after information-security approval.
+- Phone app: `/lessons/login` is the module's own login and the only app route open without a session besides `index.html` (gating `index.html` caused the Android login loop). `LESSONS_REMEMBER_DAYS` (default 7) is raised only after information-security approval. Both login forms have a show-password eye and `autocapitalize/autocorrect off`; a wrong password logs `LOGIN_FAILED user= via=form|app device=android|ios|other hints={…}` (`login.failure_hints`: edge_space / strip_ok / hebrew_chars / hebrew_layout_ok / case_flipped_ok — properties only, never the password or its length) — user report 2026-12-01: wrong password on Android, right on iPhone.
 
 ## People
 - `/lessons/api/_people` lists EVERY Shan-AI user and sets module role / projects / referent groups before a first visit. `lessons_admin.person_problems` / `group_problems` are the ONLY definition of "not set up". The links tab is migration-only (stays, marked done, once `migration_left` = 0).

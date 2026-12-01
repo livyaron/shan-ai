@@ -309,7 +309,12 @@
       .btn-energize { width: 100%; justify-content: center; }
       .telem > span:nth-child(n+3) { display: none; }
     }
-  </style>
+    .pw-wrap { position: relative; }
+  .pw-wrap .field-ctl { width: 100%; padding-inline-start: 2.6rem; }
+  .pw-eye { position: absolute; inset-inline-start: .35rem; top: 50%; transform: translateY(-50%); background: none; border: 0;
+            color: inherit; opacity: .7; font-size: 1.05rem; padding: .3rem; cursor: pointer; line-height: 1; }
+  .pw-eye[aria-pressed="true"] { opacity: 1; }
+</style>
 </head>
 <body{% if error %} data-trip="1"{% endif %}>
 {% include "_intro_splash.html" %}
@@ -373,7 +378,11 @@
         </div>
         <div class="col">
           <div class="field-lbl">KEY · סיסמה</div>
-          <input type="password" name="password" required class="field-ctl" placeholder="••••">
+          <div class="pw-wrap">
+            <input type="password" name="password" required id="pw" class="field-ctl" placeholder="••••"
+                   autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr">
+            <button type="button" class="pw-eye" id="pw-eye" aria-label="הצגת הסיסמה" aria-pressed="false">👁</button>
+          </div>
         </div>
         <button type="submit" class="btn-energize">⏻ ENERGIZE</button>
       </div>
@@ -459,6 +468,16 @@
     render('');
     select.value = '';
     search.focus();
+  });
+
+  // Show the password: on Android the keyboard stays in Hebrew and a saved
+  // password can be filled in silently — seeing it is the fastest check.
+  const pw = document.getElementById('pw'), eye = document.getElementById('pw-eye');
+  if (pw && eye) eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? 'הסתרת הסיסמה' : 'הצגת הסיסמה');
   });
 
   select.form.addEventListener('submit', () => {
