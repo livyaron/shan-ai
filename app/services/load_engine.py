@@ -47,6 +47,13 @@ COVERS = {"עבודה אזרחית והרכבות": "הרכבה חשמלית", "
           ss.ENERGY_STORAGE: "בדיקות"}      # a storage agreement runs to energization
 
 
+def first_model_mid_days(as_of: date) -> int:
+    """Days from the report date to just past the MID-th of the first model
+    month (the month after the report month). Pure."""
+    nxt = add_months(date(as_of.year, as_of.month, 1), 1)
+    return (date(nxt.year, nxt.month, MID) - as_of).days + 1
+
+
 def remaining(stage: str) -> list[str] | None:
     """The stages still ahead, the current one first. None for a stage off the road. Pure."""
     if stage in PATH:
@@ -165,7 +172,9 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
     # still the stage the report shows — it keeps OVERRUN_FLOOR_DAYS, never a day
     overrun = int(p.get("elapsed") or 0) >= d[stage] > 0
     if overrun:
-        left_now = OVERRUN_FLOOR_DAYS
+        # never shorter than the first model month's MID: a floor that ends
+        # before it is counted in no month at all (audit 2026-12-04, stage 1)
+        left_now = max(OVERRUN_FLOOR_DAYS, first_model_mid_days(as_of))
     forward = as_of + timedelta(days=left_now + sum(d[s] for s in pre[1:])) if pre else None
     fc, flags, anchor = p.get("fc"), (["overrun"] if overrun else []), "fc"
     if fc is None and p.get("dev"):
@@ -224,7 +233,7 @@ def engine_params(evidence: dict[str, Any], projects: list[dict[str, Any]], manu
     over = sum(1 for p in projects if p.get("ptype") and remaining(p.get("stage") or "")
                and (dur(p, p["stage"]) or 0) > 0 and int(p.get("elapsed") or 0) >= dur(p, p["stage"]))
     return [
-        {"key": "overrun_floor", "label": "שלב נוכחי שחרג ממשכו נשאר בו לפחות", "value": OVERRUN_FLOOR_DAYS,
+        {"key": "overrun_floor", "label": "שלב נוכחי שחרג ממשכו נשאר בו לפחות (ותמיד עד ה-15 בחודש התחזית הראשון)", "value": OVERRUN_FLOOR_DAYS,
          "unit": "ימים", "source": f"הנחה — אושרה {evidence['approved']}", "applies": over,
          "applies_text": "פרויקטים חיים בשלב שחרג ממשכו", "evidence": evidence},
         {"key": "max_intensity", "label": "תקרת מכפיל המשאבים בשלב דחוס", "value": MAX_INTENSITY, "unit": "×",

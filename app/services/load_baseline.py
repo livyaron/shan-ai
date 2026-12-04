@@ -58,7 +58,8 @@ def _segments(snaps: pd.DataFrame) -> list[dict[str, Any]]:
             exited = j + 1 < len(rows)
             end = rows[j + 1][0] if exited else rows[j][0]
             out.append({"project_id": pid, "stage": rows[i][1] or NONE,
-                        "days": (end - rows[i][0]).days, "complete": entered and exited})
+                        "days": (end - rows[i][0]).days, "complete": entered and exited,
+                        "entered": entered, "exited": exited})
             i = j + 1
     return out
 

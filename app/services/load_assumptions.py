@@ -176,16 +176,56 @@ def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) ->
     return {"days": None, "source": "missing", "n": None}
 
 
+KM_MIN_EVENTS = 10      # stages that ended after an overrun — fewer = the CI is wider than the value
+KM_MIN_AT_RISK = 5      # stages still at risk where the median is read
+RECOMMEND_DIFF = 0.25   # warn when the recommendation is ≥ 25% away from the value in use
+
+
+def kaplan_meier(data: list[tuple[int, bool]]) -> list[tuple[int, float, int]]:
+    """[(t, S(t), at_risk)] at each event time; data = [(time, ended)]. Pure."""
+    data = sorted(data)
+    n, s, out, i = len(data), 1.0, [], 0
+    while i < n:
+        t = data[i][0]
+        same = [x for x in data[i:] if x[0] == t]
+        d = sum(1 for x in same if x[1])
+        if d:
+            s *= 1 - d / (n - i)
+            out.append((t, s, n - i))
+        i += len(same)
+    return out
+
+
+def _km_summary(data: list[tuple[int, bool]], lower_bound: bool) -> dict[str, Any]:
+    curve = kaplan_meier(data)
+    events = sum(1 for _, e in data if e)
+    med = next(((t, r) for t, sv, r in curve if sv <= 0.5), None)
+
+    def still(t: int) -> float | None:
+        if not data:
+            return None
+        return round(next((sv for tt, sv, _ in reversed(curve) if tt <= t), 1.0), 2)
+    ok = med is not None and events >= KM_MIN_EVENTS and med[1] >= KM_MIN_AT_RISK
+    return {"n": len(data), "events": events, "median": med[0] if med else None,
+            "at_risk_median": med[1] if med else None, "still_30": still(30), "still_60": still(60),
+            "longest_open": max((t for t, e in data if not e), default=None),
+            "recommend": med[0] if ok else None, "lower_bound": lower_bound,
+            "why_not": None if ok else ("median not reached" if med is None else
+                                        "events" if events < KM_MIN_EVENTS else "at_risk")}
+
+
 def overrun_evidence(frames: ps.Frames, classes: dict[Any, tuple[str | None, str]], manual: dict,
                      comp: dict) -> dict[str, Any]:
-    """How long stages that ran past their effective length went on past it —
-    the measurement behind OVERRUN_FLOOR_DAYS. Completed runs give the extra
-    days; runs still open give a lower bound. A recommendation only with
-    MIN_N completed overruns and no more open than completed (the same guard
-    as `trusted`). Pure."""
+    """How long a stage that ran past its effective length stays in it after
+    the crossing — Kaplan–Meier per sector (audit 2026-12-04): a stage that
+    ended is an event, one still running is right-censored. A stage first seen
+    already in progress (before the history starts) is measured from its first
+    report, so its result is a LOWER bound and is marked so. A recommendation
+    needs KM_MIN_EVENTS ended stages and KM_MIN_AT_RISK at the median. Pure."""
     snaps = ps.canonical_snaps(frames.snaps) if not frames.snaps.empty else pd.DataFrame()
-    done: list[int] = []
-    open_: list[int] = []
+    by: dict[str, list[tuple[int, bool]]] = defaultdict(list)
+    alls: list[tuple[int, bool]] = []
+    truncated = 0
     for run in (lb._segments(snaps) if len(snaps) else []):
         ptype, station = classes.get(run["project_id"], (None, ALL))
         if not ptype or run["stage"] not in stages_for(ptype):
@@ -193,13 +233,18 @@ def overrun_evidence(frames: ps.Frames, classes: dict[Any, tuple[str | None, str
         d = effective(ptype, station, run["stage"], manual, comp)["days"]
         if d is None or run["days"] <= d:
             continue
-        (done if run["complete"] else open_).append(int(run["days"] - d))
-    ok = len(done) >= MIN_N and len(open_) <= len(done)
-    rec = round(median(done)) if ok else None
-    return {"value": OVERRUN_FLOOR_DAYS, "approved": OVERRUN_APPROVED, "done_n": len(done),
-            "done_median": round(median(done)) if done else None, "open_n": len(open_),
-            "open_max": max(open_) if open_ else None, "recommend": rec,
-            "differs": rec is not None and abs(rec - OVERRUN_FLOOR_DAYS) >= 7}
+        x = (int(run["days"] - d), bool(run.get("exited", run["complete"])))
+        truncated += not run.get("entered", True)
+        alls.append(x)
+        for sec in ss.sectors_for(run["stage"]):
+            if sec in ss.ASSIGNABLE_SECTORS:
+                by[ss.SECTORS[sec]].append(x)
+    lb_flag = truncated > 0
+    sectors = {k: _km_summary(v, lb_flag) for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))}
+    for v in sectors.values():
+        v["differs"] = v["recommend"] is not None and abs(v["recommend"] - OVERRUN_FLOOR_DAYS) >= RECOMMEND_DIFF * OVERRUN_FLOOR_DAYS
+    return {"value": OVERRUN_FLOOR_DAYS, "approved": OVERRUN_APPROVED, "all": _km_summary(alls, lb_flag),
+            "sectors": sectors, "truncated": truncated, "min_events": KM_MIN_EVENTS, "min_at_risk": KM_MIN_AT_RISK}
 
 
 def months(days: int | float | None) -> float | None:
