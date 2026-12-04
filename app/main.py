@@ -680,6 +680,9 @@ async def startup():
                     _ff = await fc_feasibility.compute(session)
                 print("FC_FEASIBILITY " + _json.dumps({"portfolio": _ff.get("portfolio"), "by_type": _ff.get("by_type")},
                                                       ensure_ascii=False), flush=True)
+            from app.services import load_population             # counts only — who the engine sees, and why not
+            async with async_session_maker() as session:
+                await load_population.snapshot(session)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)
