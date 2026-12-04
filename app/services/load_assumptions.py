@@ -47,8 +47,19 @@ KINDS = {"internal": "עובד פנימי", "contractor": "קבלן", "equipment
 # assumed length keeps this many days in the load — one report month. An
 # assumption, not a measurement: `overrun_evidence` shows what the history
 # says, and the assumptions page recommends a value once there is enough.
-OVERRUN_FLOOR_DAYS = 30
+OVERRUN_FLOOR_DAYS = 30                 # a stage in no known sector
 OVERRUN_APPROVED = "04/12/2026"
+# Per sector (user-approved 04/12/2026, stage 3 of the floor analysis): the
+# Kaplan–Meier median of the time an overrun stage stayed in it — planning,
+# execution; supervision measured 28 → kept 30; project management: median
+# not reached, "at least 60". A stage in two sectors takes the longer.
+OVERRUN_FLOOR_BY_SECTOR: dict[str, int] = {ss.PLANNING: 100, ss.EXECUTION: 145, ss.SUPERVISION: 30, ss.PM_DEPT: 60}
+
+
+def overrun_floor(stage: str) -> int:
+    """Days an overrun stage keeps in the load, by its sector. Pure."""
+    return max((OVERRUN_FLOOR_BY_SECTOR.get(sec, OVERRUN_FLOOR_DAYS) for sec in ss.sectors_for(stage)),
+               default=OVERRUN_FLOOR_DAYS)
 
 # A role is entered as a percent of one full-time position (user 2026-11-28):
 # 100 = one person for the whole stage, 50 = half their time. The load engine
@@ -241,8 +252,10 @@ def overrun_evidence(frames: ps.Frames, classes: dict[Any, tuple[str | None, str
                 by[ss.SECTORS[sec]].append(x)
     lb_flag = truncated > 0
     sectors = {k: _km_summary(v, lb_flag) for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))}
-    for v in sectors.values():
-        v["differs"] = v["recommend"] is not None and abs(v["recommend"] - OVERRUN_FLOOR_DAYS) >= RECOMMEND_DIFF * OVERRUN_FLOOR_DAYS
+    in_use = {ss.SECTORS[k]: v for k, v in OVERRUN_FLOOR_BY_SECTOR.items()}
+    for name, v in sectors.items():
+        v["in_use"] = in_use.get(name, OVERRUN_FLOOR_DAYS)
+        v["differs"] = v["recommend"] is not None and abs(v["recommend"] - v["in_use"]) >= RECOMMEND_DIFF * v["in_use"]
     return {"value": OVERRUN_FLOOR_DAYS, "approved": OVERRUN_APPROVED, "all": _km_summary(alls, lb_flag),
             "sectors": sectors, "truncated": truncated, "min_events": KM_MIN_EVENTS, "min_at_risk": KM_MIN_AT_RISK}
 

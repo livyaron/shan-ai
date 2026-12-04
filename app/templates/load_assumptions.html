@@ -91,14 +91,14 @@
             המלצה רק עם לפחות {{ ev.min_events }} שלבים שהסתיימו ו-{{ ev.min_at_risk }} שעדיין בסיכון בנקודת החציון.
             {% if ev.truncated %}{{ ev.truncated }} שלבים התחילו לפני תחילת ההיסטוריה — נמדדו מהדוח הראשון, ולכן כל חציון כאן הוא <b>לפחות</b>.{% endif %}</div>
         <div style="overflow-x:auto"><table class="t">
-            <tr><th>מגזר</th><th>שלבים / הסתיימו</th><th>עדיין בשלב אחרי 30 יום</th><th>אחרי 60</th><th>חציון (ימים)</th><th>המלצה</th></tr>
+            <tr><th>מגזר</th><th>בשימוש (ימים)</th><th>שלבים / הסתיימו</th><th>עדיין בשלב אחרי 30 יום</th><th>אחרי 60</th><th>חציון (ימים)</th><th>המלצה</th></tr>
             {% for name, k in ev.sectors.items() %}
-            <tr><td>{{ name }}</td><td class="n">{{ k.n }} / {{ k.events }}</td>
+            <tr><td>{{ name }}</td><td class="n">{{ k.in_use }}</td><td class="n">{{ k.n }} / {{ k.events }}</td>
                 <td class="n">{{ (k.still_30 * 100)|round|int if k.still_30 is not none else '—' }}%</td>
                 <td class="n">{{ (k.still_60 * 100)|round|int if k.still_60 is not none else '—' }}%</td>
                 <td class="n">{% if k.median is not none %}{{ 'לפחות ' if k.lower_bound }}{{ k.median }}{% else %}—{% endif %}</td>
                 <td>{% if k.recommend is not none %}<b class="n">{{ k.recommend }}</b> ימים
-                        {% if k.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן — שונה ב-25% ומעלה מ-{{ ev.value }}</div>{% else %}<div class="hint">✓ תואם</div>{% endif %}
+                        {% if k.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן — שונה ב-25% ומעלה מ-{{ k.in_use }} שבשימוש</div>{% else %}<div class="hint">✓ תואם ל-{{ k.in_use }} שבשימוש</div>{% endif %}
                     {% else %}<span class="hint">{% if k.why_not == 'events' %}רק {{ k.events }} הסתיימו{% elif k.why_not == 'at_risk' %}מעט מדי בסיכון בחציון{% else %}החציון עוד לא נצפה{% endif %}{% if k.longest_open %} · הארוך עדיין רץ {{ k.longest_open }} ימים{% endif %}</span>{% endif %}</td></tr>
             {% endfor %}
         </table></div>
