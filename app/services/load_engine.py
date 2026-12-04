@@ -59,6 +59,7 @@ def remaining(stage: str) -> list[str] | None:
 def _energizes(stage: str) -> bool:
     return stage == ENERGIZE_STAGE or COVERS.get(stage) == ENERGIZE_STAGE
 TOLERANCE_DAYS = 30
+OVERRUN_FLOOR_DAYS = 30   # T1: what an overrun current stage keeps — one report month, not a forecast
 HORIZON_MONTHS = 36
 FIRST_MONTH = date(2026, 1, 1)
 MID = 15
@@ -159,8 +160,13 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
     pre = rem[:cut + 1] if cut is not None else []
     post = rem[len(pre):]
     left_now = max(d[stage] - int(p.get("elapsed") or 0), 0)
+    # T1 (audit 2026-12-04): a stage already longer than its assumed length is
+    # still the stage the report shows — it keeps OVERRUN_FLOOR_DAYS, never a day
+    overrun = int(p.get("elapsed") or 0) >= d[stage] > 0
+    if overrun:
+        left_now = OVERRUN_FLOOR_DAYS
     forward = as_of + timedelta(days=left_now + sum(d[s] for s in pre[1:])) if pre else None
-    fc, flags, anchor = p.get("fc"), [], "fc"
+    fc, flags, anchor = p.get("fc"), (["overrun"] if overrun else []), "fc"
     if fc is None and p.get("dev"):
         # no FC: the development plan's date is the anchor (user decision 2026-11-28)
         fc, anchor = p["dev"], "dev"
@@ -207,30 +213,59 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
             "late_days": (forward - fc).days if forward and fc and "late_vs_target" in flags else None}
 
 
+def _allocate(lengths: list[int], total: int) -> list[int]:
+    """Split `total` days over the stages in proportion to their lengths, each
+    ≥ 1, summing EXACTLY to `total` (largest remainder). Needs total ≥ len. Pure."""
+    n, need = len(lengths), max(sum(lengths), 1)
+    share = [x * total / need for x in lengths]
+    out = [max(int(v), 1) for v in share]
+    order = sorted(range(n), key=lambda i: share[i] - int(share[i]), reverse=True)
+    k = 0
+    while sum(out) < total:
+        out[order[k % n]] += 1
+        k += 1
+    while sum(out) > total:                     # the ≥ 1 floors overshot: take from the longest
+        i = max((j for j in range(n) if out[j] > 1), key=lambda j: out[j])
+        out[i] -= 1
+    return out
+
+
 def _scaled(p, as_of, d, pre, post, left_now, target, forward, flags, fc) -> dict[str, Any]:
     """FC-constrained: the stages left, in order, from today, each × one ratio
     (= days to the target / days they need), the last one ending on the target.
-    Every stage keeps ≥ 1 day; nothing starts before today. The original and
-    compressed length of each stage is kept for display. Pure."""
+    Every stage keeps ≥ 1 day; nothing starts before today; the days add up
+    exactly to the target (T3). An overrun current stage keeps its floor and the
+    rest share what is left (T1). Fewer days than stages = `infeasible_schedule`:
+    one day each, energization after the target by `overflow_days` — shown,
+    never hidden (T2). The original and compressed length of each stage is kept
+    for display. Pure."""
     orig = [(s, left_now if i == 0 else d[s]) for i, s in enumerate(pre)]
     needed = max(sum(x for _, x in orig), 1)
-    available = max((target - as_of).days, len(pre))
-    ratio = available / needed
+    days_left = max((target - as_of).days, 0)
+    flags = flags + ["fc_constrained"]
+    overflow = 0
+    if days_left < len(pre):
+        flags.append("infeasible_schedule")
+        lengths = [1] * len(pre)
+        overflow = len(pre) - days_left
+    elif "overrun" in flags and len(pre) > 1:
+        first = min(left_now, days_left - (len(pre) - 1))
+        lengths = [first] + _allocate([o for _, o in orig[1:]], days_left - first)
+    else:
+        lengths = _allocate([o for _, o in orig], days_left)
+    ratio = days_left / needed
     windows, stages, start = [], [], as_of
-    for i, (s, o) in enumerate(orig):
-        end = target if i == len(orig) - 1 else start + timedelta(days=max(round(o * ratio), 1))
-        end = max(end, start + timedelta(days=1))
+    for (s, o), n in zip(orig, lengths):
+        end = start + timedelta(days=n)
         windows.append((s, start, end))
-        stages.append({"stage": s, "orig_days": o, "days": (end - start).days,
-                       "start": start.isoformat(), "end": end.isoformat()})
+        stages.append({"stage": s, "orig_days": o, "days": n, "start": start.isoformat(), "end": end.isoformat()})
         start = end
     for s in post:
         windows.append((s, start, start + timedelta(days=max(d[s], 1))))
         start += timedelta(days=max(d[s], 1))
-    flags = flags + ["fc_constrained"]
     return {"windows": windows, "flags": flags, "reason": None, "forward": forward, "ratio": round(ratio, 2),
-            "compressed": {"ratio": round(ratio, 2), "needed_days": needed, "available_days": available,
-                           "stages": stages},
+            "compressed": {"ratio": round(ratio, 2), "needed_days": needed, "available_days": days_left,
+                           "overflow_days": overflow, "stages": stages},
             "late_days": (forward - fc).days if "late_vs_target" in flags else None}
 
 
@@ -252,6 +287,9 @@ def apply_changes(projects: list[dict[str, Any]], changes: list[dict[str, Any]],
             cancelled.add(p["identifier"])
         elif kind == "delay" and p.get("fc"):
             p["fc"] = p["fc"] + timedelta(days=_days(n))
+        elif kind == "delay" and p.get("dev"):
+            # T5: a project anchored on its development-plan date moves with it
+            p["dev"] = p["dev"] + timedelta(days=_days(n))
         elif kind == "freeze" and n > 0:
             frm = c.get("from")
             start = max(date.fromisoformat(frm) if frm else as_of, as_of)
@@ -299,7 +337,10 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
           "resource": defaultdict(lambda: [0.0] * len(months)), "unstaged": defaultdict(lambda: [0] * len(months)),
           # the same demand with FC-constrained intensity: a stage compressed to a
           # share of its length needs the same work in less time → × orig / compressed
-          "resource_fc": defaultdict(lambda: [0.0] * len(months))}
+          "resource_fc": defaultdict(lambda: [0.0] * len(months)),
+          # T6: live projects the model could not place, in the model months —
+          # by stage when the stage is known, so the report-month step is visible
+          "unplaced": defaultdict(lambda: [0] * len(months))}
 
     def add(i: int, ptype: str | None, station: str, stage: str, factor: float = 1.0) -> None:
         # an empty / unseen stage is a data-quality item: counted apart, never drawn as a sector's load
@@ -330,12 +371,44 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
                 if a <= mid < b:
                     add(i, p.get("ptype"), p.get("station") or la.ALL, s, intensity(pl, s))
                     break
+            # T8 (user 2026-12-04): a stage that covers no 15th is counted in the
+            # month that holds its midpoint — as a stage, and in a sector the
+            # project is not already counted in that month. Resources stay on the
+            # 15th rule (a share-of-month demand is P1.2).
+            counted = {s for s, a, b in pl["windows"] if a <= mid < b}
+            secs = {sec for s in counted for sec in ss.sectors_for(s)}
+            for s, a, b in pl["windows"]:
+                if s in counted or _covers_a_mid(a, b) or _month_start(a + (b - a) / 2) != m:
+                    continue
+                by["stage"][s][i] += 1
+                counted.add(s)
+                for sec in ss.sectors_for(s):
+                    if sec not in secs:
+                        by["sector"][ss.SECTORS[sec]][i] += 1
+                        secs.add(sec)
+        for p in projects:
+            if p["identifier"] not in placed:
+                stage = p.get("stage") or ""
+                if ss.sectors_for(stage) == (ss.UNKNOWN,):
+                    by["unstaged"][UNSTAGED][i] += 1
+                else:
+                    by["unplaced"][stage][i] += 1
     out = {k: {kk: list(vv) for kk, vv in v.items()} for k, v in by.items()}
     for view in out.values():
         for vals in view.values():
             for i in missing:
                 vals[i] = None
     return out
+
+
+def _covers_a_mid(a: date, b: date) -> bool:
+    """Does the window [a, b) hold the MID-th of some month? Pure."""
+    m = _month_start(a)
+    while m < b:
+        if a <= date(m.year, m.month, MID) < b:
+            return True
+        m = add_months(m, 1)
+    return False
 
 
 MAX_INTENSITY = 2.0   # user decision 2026-11-28: a compressed stage needs at most ×2 resources
