@@ -59,12 +59,8 @@ def remaining(stage: str) -> list[str] | None:
 def _energizes(stage: str) -> bool:
     return stage == ENERGIZE_STAGE or COVERS.get(stage) == ENERGIZE_STAGE
 TOLERANCE_DAYS = 30
-# Shadow switch for the P0 audit fixes (user 2026-12-04): production runs with
-# none until the before/after comparison is approved; LOAD_P0_COMPARE turns
-# them on one by one inside a single synchronous call and restores them.
-P0_FIXES: frozenset[str] = frozenset()
-P0_ALL = frozenset({"T1", "T2", "T5", "T6", "T8"})
-OVERRUN_FLOOR_DAYS = 30   # T1: what an overrun current stage keeps — one report month, not a forecast
+# T1 floor: what an overrun current stage keeps (user-approved 2026-12-04) — load_assumptions owns it
+OVERRUN_FLOOR_DAYS = la.OVERRUN_FLOOR_DAYS
 HORIZON_MONTHS = 36
 FIRST_MONTH = date(2026, 1, 1)
 MID = 15
@@ -167,7 +163,7 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
     left_now = max(d[stage] - int(p.get("elapsed") or 0), 0)
     # T1 (audit 2026-12-04): a stage already longer than its assumed length is
     # still the stage the report shows — it keeps OVERRUN_FLOOR_DAYS, never a day
-    overrun = "T1" in P0_FIXES and int(p.get("elapsed") or 0) >= d[stage] > 0
+    overrun = int(p.get("elapsed") or 0) >= d[stage] > 0
     if overrun:
         left_now = OVERRUN_FLOOR_DAYS
     forward = as_of + timedelta(days=left_now + sum(d[s] for s in pre[1:])) if pre else None
@@ -188,8 +184,7 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
         flags.append("late_vs_target")
     if pre and method == "scaled" and "past_due" not in flags and forward > target:
         # compress only what does not fit; a project that fits keeps the standard placement
-        scaled = _scaled if P0_FIXES & {"T1", "T2"} else _scaled_v0
-        out = scaled(p, as_of, d, pre, post, left_now, target, forward, flags, fc)
+        out = _scaled(p, as_of, d, pre, post, left_now, target, forward, flags, fc)
         out["anchor"] = anchor
         return out
     windows: list[tuple[str, date, date]] = []
@@ -219,31 +214,24 @@ def place(p: dict[str, Any], as_of: date, dur, method: str = "standard") -> dict
             "late_days": (forward - fc).days if forward and fc and "late_vs_target" in flags else None}
 
 
-def _scaled_v0(p, as_of, d, pre, post, left_now, target, forward, flags, fc) -> dict[str, Any]:
-    """FC-constrained: the stages left, in order, from today, each × one ratio
-    (= days to the target / days they need), the last one ending on the target.
-    Every stage keeps ≥ 1 day; nothing starts before today. The original and
-    compressed length of each stage is kept for display. Pure."""
-    orig = [(s, left_now if i == 0 else d[s]) for i, s in enumerate(pre)]
-    needed = max(sum(x for _, x in orig), 1)
-    available = max((target - as_of).days, len(pre))
-    ratio = available / needed
-    windows, stages, start = [], [], as_of
-    for i, (s, o) in enumerate(orig):
-        end = target if i == len(orig) - 1 else start + timedelta(days=max(round(o * ratio), 1))
-        end = max(end, start + timedelta(days=1))
-        windows.append((s, start, end))
-        stages.append({"stage": s, "orig_days": o, "days": (end - start).days,
-                       "start": start.isoformat(), "end": end.isoformat()})
-        start = end
-    for s in post:
-        windows.append((s, start, start + timedelta(days=max(d[s], 1))))
-        start += timedelta(days=max(d[s], 1))
-    flags = flags + ["fc_constrained"]
-    return {"windows": windows, "flags": flags, "reason": None, "forward": forward, "ratio": round(ratio, 2),
-            "compressed": {"ratio": round(ratio, 2), "needed_days": needed, "available_days": available,
-                           "stages": stages},
-            "late_days": (forward - fc).days if "late_vs_target" in flags else None}
+def engine_params(evidence: dict[str, Any], projects: list[dict[str, Any]], manual: dict, comp: dict
+                  ) -> list[dict[str, Any]]:
+    """The engine's own numbers as the assumptions page shows them: value,
+    where it came from, how many live projects it touches now, and — for the
+    overrun floor — what the history recommends. Pure."""
+    def dur(p, stage):
+        return la.effective(p.get("ptype"), p.get("station") or la.ALL, stage, manual, comp)["days"]
+    over = sum(1 for p in projects if p.get("ptype") and remaining(p.get("stage") or "")
+               and (dur(p, p["stage"]) or 0) > 0 and int(p.get("elapsed") or 0) >= dur(p, p["stage"]))
+    return [
+        {"key": "overrun_floor", "label": "שלב נוכחי שחרג ממשכו נשאר בו לפחות", "value": OVERRUN_FLOOR_DAYS,
+         "unit": "ימים", "source": f"הנחה — אושרה {evidence['approved']}", "applies": over,
+         "applies_text": "פרויקטים חיים בשלב שחרג ממשכו", "evidence": evidence},
+        {"key": "max_intensity", "label": "תקרת מכפיל המשאבים בשלב דחוס", "value": MAX_INTENSITY, "unit": "×",
+         "source": "החלטה — 28/11/2026 · רגישות, לא דרישה מוכחת", "applies": None},
+        {"key": "tolerance", "label": "איחור מול התאריך שמסומן \"לא מציאותי\"", "value": TOLERANCE_DAYS,
+         "unit": "ימים", "source": "קבוע במנוע", "applies": None},
+    ]
 
 
 def _allocate(lengths: list[int], total: int) -> list[int]:
@@ -320,7 +308,7 @@ def apply_changes(projects: list[dict[str, Any]], changes: list[dict[str, Any]],
             cancelled.add(p["identifier"])
         elif kind == "delay" and p.get("fc"):
             p["fc"] = p["fc"] + timedelta(days=_days(n))
-        elif kind == "delay" and p.get("dev") and "T5" in P0_FIXES:
+        elif kind == "delay" and p.get("dev"):
             # T5: a project anchored on its development-plan date moves with it
             p["dev"] = p["dev"] + timedelta(days=_days(n))
         elif kind == "freeze" and n > 0:
@@ -408,8 +396,6 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
             # month that holds its midpoint — as a stage, and in a sector the
             # project is not already counted in that month. Resources stay on the
             # 15th rule (a share-of-month demand is P1.2).
-            if "T8" not in P0_FIXES:
-                continue
             counted = {s for s, a, b in pl["windows"] if a <= mid < b}
             secs = {sec for s in counted for sec in ss.sectors_for(s)}
             for s, a, b in pl["windows"]:
@@ -421,7 +407,7 @@ def series(projects: list[dict[str, Any]], placed: dict[str, dict], months: list
                     if sec not in secs:
                         by["sector"][ss.SECTORS[sec]][i] += 1
                         secs.add(sec)
-        for p in projects if "T6" in P0_FIXES else ():
+        for p in projects:
             if p["identifier"] not in placed:
                 stage = p.get("stage") or ""
                 if ss.sectors_for(stage) == (ss.UNKNOWN,):

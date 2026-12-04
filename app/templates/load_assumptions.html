@@ -65,6 +65,34 @@
         {% endfor %}
     </div>
 
+    {% if engine_params %}
+    <div class="card-x" id="engine-params">
+        <h2>פרמטרי המנוע</h2>
+        <div class="sub mb-2">ערכים שהמנוע משתמש בהם לכל הפרויקטים, מעבר למשכי השלבים. כל ערך עם המקור שלו, וכמה פרויקטים הוא נוגע בהם היום.</div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th>פרמטר</th><th>ערך</th><th>מקור</th><th>חל היום על</th><th>לפי הנתונים</th></tr>
+            {% for p in engine_params %}
+            <tr>
+                <td>{{ p.label }}</td>
+                <td><span class="n">{{ p.value }}</span> <span class="hint">{{ p.unit }}</span></td>
+                <td class="hint">{{ p.source }}</td>
+                <td>{% if p.applies is not none %}<span class="n">{{ p.applies }}</span> <span class="hint">{{ p.applies_text }}</span>{% else %}<span class="hint">—</span>{% endif %}</td>
+                <td>{% if p.evidence %}{% set e = p.evidence %}
+                    {% if e.recommend is not none %}
+                        <b class="n">{{ e.recommend }}</b> <span class="hint">ימים — חציון של {{ e.done_n }} שלבים שחרגו ונסגרו</span>
+                        {% if e.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן ל-{{ e.recommend }} ימים — הנתונים שונים מההנחה</div>
+                        {% else %}<div class="hint">✓ ההנחה תואמת את הנתונים</div>{% endif %}
+                    {% else %}
+                        <span class="hint">אין עדיין מספיק נתונים להמלצה: {{ e.done_n }} שלבים שחרגו ונסגרו (נדרשים {{ min_n }}){% if e.done_median is not none %}, חציון {{ e.done_median }} ימים{% endif %}{% if e.open_n %} · {{ e.open_n }} עדיין חורגים, הארוך ביותר לפחות {{ e.open_max }} ימים{% endif %}. ההנחה נשארת עד שיהיו.</span>
+                    {% endif %}
+                {% else %}<span class="hint">—</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </table></div>
+        <div class="hint mt-2">"חרג" = השלב נמשך יותר מהמשך שבשימוש בטבלה למטה. שינוי ערך של פרמטר נעשה בקוד, אחרי אישור — לא מהמסך.</div>
+    </div>
+    {% endif %}
+
     <div class="card-x">
         <h2>משך שלב — {{ types[ptype] }}{% if station %} · {{ stations[station] }}{% else %} · כל התחנות{% endif %}</h2>
         <div class="sub mb-2">
