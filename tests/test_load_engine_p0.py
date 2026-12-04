@@ -33,14 +33,17 @@ def test_t1_overrun_stage_keeps_its_floor_not_one_day():
     # master: planning 500 days in (assumed 365), FC in 300 days → one day of planning
     pl = le.place(_p(elapsed=500, fc=AS_OF + timedelta(days=300)), AS_OF, dur, "scaled")
     first = pl["compressed"]["stages"][0]
-    assert first["stage"] == "תכנון" and first["days"] == le.OVERRUN_FLOOR_DAYS
+    # report 02/12 → the floor reaches past 15/01, the first model month (45 > 30)
+    assert first["stage"] == "תכנון" and first["days"] == le.first_model_mid_days(AS_OF) == 45
     assert "overrun" in pl["flags"] and _energize_end(pl) == AS_OF + timedelta(days=300)
 
 
 def test_t1_overrun_counts_in_next_month_and_a_normal_stage_is_unchanged():
     pl = le.place(_p(elapsed=500, fc=AS_OF + timedelta(days=300)), AS_OF, dur, "scaled")
     s, a, b = pl["windows"][0]
-    assert a <= date(2026, 12, 15) < b                      # still in planning on the next 15th
+    assert a <= date(2027, 1, 15) < b                       # counted in January, the first MODEL month
+    late = le.place(_p(elapsed=500, fc=date(2027, 12, 20) + timedelta(days=300)), date(2026, 12, 20), dur, "scaled")
+    assert late["windows"][0][2] == date(2026, 12, 20) + timedelta(days=30)   # late report: 30 already reaches 15/01
     ok = le.place(_p(elapsed=100, fc=AS_OF + timedelta(days=3000)), AS_OF, dur, "scaled")
     assert "overrun" not in ok["flags"] and ok["windows"][0][2] >= AS_OF + timedelta(days=265)
 
@@ -144,27 +147,52 @@ def test_overrun_floor_has_one_owner_and_the_page_shows_it():
     assert floor["value"] == 30 and floor["applies"] == 1          # 500 days in planning > the 12-month default
 
 
-def test_overrun_evidence_recommends_only_with_enough_closed_overruns():
+def _evidence_frames(n_projects, weeks_in=14, entered=True):
     from datetime import date as _d
 
     import pandas as pd
 
-    from app.services import load_assumptions as la
     from app.services import pattern_service as ps
     reports = [_d(2026, 3, 4) + timedelta(days=7 * k) for k in range(30)]
     snaps = []
-    for pid in range(1, 7):                           # six projects, "בדיקות" for 14 weeks, then טופס 4
+    for pid in range(1, n_projects + 1):
         for k, d in enumerate(reports):
-            st = "הרכבה חשמלית" if k == 0 else ("בדיקות" if k <= 14 else "טופס 4")
+            if entered:
+                st = "הרכבה חשמלית" if k == 0 else ("בדיקות" if k <= weeks_in else "טופס 4")
+            else:
+                st = "בדיקות" if k < weeks_in else "טופס 4"
             snaps.append({"project_id": pid, "snapshot_date": d, "stage": st, "fc": None, "dev": None,
                           "risks": None, "to_handle": None, "finish_date_text": None})
     projects = [{"project_id": i, "identifier": f"P-{i}", "name": "x", "manager": "m", "project_type": "הרחבה",
-                 "is_active": True} for i in range(1, 7)]
-    f = ps.Frames(pd.DataFrame(snaps), pd.DataFrame(projects),
-                  pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
-    classes = {i: ("expansion", la.ALL) for i in range(1, 7)}
+                 "is_active": True} for i in range(1, n_projects + 1)]
+    return ps.Frames(pd.DataFrame(snaps), pd.DataFrame(projects),
+                     pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
+
+
+def test_overrun_evidence_km_recommends_per_sector_with_enough_events():
+    from app.services import load_assumptions as la
     manual = {("expansion", la.ALL, "בדיקות"): type("M", (), {"manual_days": 60})()}
-    ev = la.overrun_evidence(f, classes, manual, {})
-    assert ev["done_n"] == 6 and ev["recommend"] == 98 - 60 and ev["differs"] is True
-    ev2 = la.overrun_evidence(f, {1: ("expansion", la.ALL)}, manual, {})
-    assert ev2["recommend"] is None and ev2["done_n"] == 1
+    f = _evidence_frames(12)
+    ev = la.overrun_evidence(f, {i: ("expansion", la.ALL) for i in range(1, 13)}, manual, {})
+    k = ev["sectors"]["מגזר ביצוע"]
+    assert k["events"] == 12 and k["median"] == 98 - 60 and k["recommend"] == 38 and k["differs"] is True
+    assert ev["truncated"] == 0 and k["lower_bound"] is False
+
+
+def test_overrun_evidence_withholds_with_few_events_and_marks_lower_bound():
+    from app.services import load_assumptions as la
+    manual = {("expansion", la.ALL, "בדיקות"): type("M", (), {"manual_days": 60})()}
+    few = la.overrun_evidence(_evidence_frames(6), {i: ("expansion", la.ALL) for i in range(1, 7)}, manual, {})
+    assert few["sectors"]["מגזר ביצוע"]["recommend"] is None and few["sectors"]["מגזר ביצוע"]["why_not"] == "events"
+    # first seen already in the stage, then left it: an ENDED stage (event), measured as a lower bound —
+    # the old rule counted these as "open"
+    trunc = la.overrun_evidence(_evidence_frames(12, weeks_in=15, entered=False),
+                                {i: ("expansion", la.ALL) for i in range(1, 13)}, manual, {})
+    k = trunc["sectors"]["מגזר ביצוע"]
+    assert trunc["truncated"] == 12 and k["events"] == 12 and k["lower_bound"] is True
+
+
+def test_kaplan_meier_uses_the_censored_stages():
+    from app.services import load_assumptions as la
+    curve = la.kaplan_meier([(10, True), (20, False), (30, True), (40, True)])
+    assert [round(s, 3) for _, s, _ in curve] == [0.75, 0.375, 0.0]          # 20 censored: 1 − 1/2 at 30

@@ -78,18 +78,31 @@
                 <td class="hint">{{ p.source }}</td>
                 <td>{% if p.applies is not none %}<span class="n">{{ p.applies }}</span> <span class="hint">{{ p.applies_text }}</span>{% else %}<span class="hint">—</span>{% endif %}</td>
                 <td>{% if p.evidence %}{% set e = p.evidence %}
-                    {% if e.recommend is not none %}
-                        <b class="n">{{ e.recommend }}</b> <span class="hint">ימים — חציון של {{ e.done_n }} שלבים שחרגו ונסגרו</span>
-                        {% if e.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן ל-{{ e.recommend }} ימים — הנתונים שונים מההנחה</div>
-                        {% else %}<div class="hint">✓ ההנחה תואמת את הנתונים</div>{% endif %}
-                    {% else %}
-                        <span class="hint">אין עדיין המלצה: {{ e.done_n }} שלבים שחרגו ונסגרו{% if e.done_median is not none %} (חציון {{ e.done_median }} ימים){% endif %}{% if e.open_n %}, ו-{{ e.open_n }} שעדיין חורגים (הארוך ביותר לפחות {{ e.open_max }} ימים){% endif %}.
-                        {% if e.done_n < min_n %}נדרשים לפחות {{ min_n }} שנסגרו.{% else %}כשיש יותר חורגים פתוחים מסגורים, החציון של הסגורים מוטה כלפי מטה.{% endif %} ההנחה נשארת עד שיהיו מספיק.</span>
-                    {% endif %}
+                    {% set recs = e.sectors.values()|selectattr('recommend')|list %}
+                    {% if recs %}<span>ראה המלצה לפי מגזר למטה</span>{% else %}<span class="hint">אין עדיין המלצה — פירוט למטה</span>{% endif %}
                 {% else %}<span class="hint">—</span>{% endif %}</td>
             </tr>
             {% endfor %}
         </table></div>
+        {% set ev = (engine_params|selectattr('evidence')|first).evidence if engine_params|selectattr('evidence')|list else none %}
+        {% if ev %}
+        <h3 class="mt-3" style="font-size:1rem">רצפת שלב שחרג — מה הנתונים אומרים, לפי מגזר</h3>
+        <div class="sub mb-2">כמה זמן שלב נשאר אחרי שעבר את המשך שבשימוש (Kaplan–Meier: שלב שהסתיים = אירוע, שלב שעדיין רץ = מצונזר).
+            המלצה רק עם לפחות {{ ev.min_events }} שלבים שהסתיימו ו-{{ ev.min_at_risk }} שעדיין בסיכון בנקודת החציון.
+            {% if ev.truncated %}{{ ev.truncated }} שלבים התחילו לפני תחילת ההיסטוריה — נמדדו מהדוח הראשון, ולכן כל חציון כאן הוא <b>לפחות</b>.{% endif %}</div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th>מגזר</th><th>שלבים / הסתיימו</th><th>עדיין בשלב אחרי 30 יום</th><th>אחרי 60</th><th>חציון (ימים)</th><th>המלצה</th></tr>
+            {% for name, k in ev.sectors.items() %}
+            <tr><td>{{ name }}</td><td class="n">{{ k.n }} / {{ k.events }}</td>
+                <td class="n">{{ (k.still_30 * 100)|round|int if k.still_30 is not none else '—' }}%</td>
+                <td class="n">{{ (k.still_60 * 100)|round|int if k.still_60 is not none else '—' }}%</td>
+                <td class="n">{% if k.median is not none %}{{ 'לפחות ' if k.lower_bound }}{{ k.median }}{% else %}—{% endif %}</td>
+                <td>{% if k.recommend is not none %}<b class="n">{{ k.recommend }}</b> ימים
+                        {% if k.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן — שונה ב-25% ומעלה מ-{{ ev.value }}</div>{% else %}<div class="hint">✓ תואם</div>{% endif %}
+                    {% else %}<span class="hint">{% if k.why_not == 'events' %}רק {{ k.events }} הסתיימו{% elif k.why_not == 'at_risk' %}מעט מדי בסיכון בחציון{% else %}החציון עוד לא נצפה{% endif %}{% if k.longest_open %} · הארוך עדיין רץ {{ k.longest_open }} ימים{% endif %}</span>{% endif %}</td></tr>
+            {% endfor %}
+        </table></div>
+        {% endif %}
         <div class="hint mt-2">"חרג" = השלב נמשך יותר מהמשך שבשימוש בטבלה למטה. שינוי ערך של פרמטר נעשה בקוד, אחרי אישור — לא מהמסך.</div>
     </div>
     {% endif %}
