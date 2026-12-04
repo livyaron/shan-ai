@@ -14,11 +14,6 @@ DUR = {"הקפאת תכולה": 91, "הקפאת תצורה": 91, "תכנון": 3
        "לקראת ביצוע": 91, "עבודה אזרחית": 365, "הרכבה חשמלית": 183, "בדיקות": 91, "טופס 4": 91}
 
 
-@pytest.fixture(autouse=True)
-def _fixes_on(monkeypatch):
-    monkeypatch.setattr(le, "P0_FIXES", le.P0_ALL)
-
-
 def dur(ptype, station, stage):
     return DUR.get(stage)
 
@@ -134,3 +129,42 @@ def test_t8_same_sector_short_stage_is_not_counted_twice():
     mar = months.index(date(2027, 3, 1))
     assert s["stage"]["הרכבה חשמלית"][mar] == 1 and s["stage"]["בדיקות"][mar] == 1
     assert s["sector"]["מגזר ביצוע"][mar] == 1                  # one project, one execution count
+
+
+# ---------------------------------------------------------------- the floor on the assumptions page
+
+def test_overrun_floor_has_one_owner_and_the_page_shows_it():
+    from app.services import load_assumptions as la
+    assert le.OVERRUN_FLOOR_DAYS == la.OVERRUN_FLOOR_DAYS == 30
+    ev = {"value": 30, "approved": "04/12/2026", "done_n": 0, "done_median": None, "open_n": 0,
+          "open_max": None, "recommend": None, "differs": False}
+    p = _p(elapsed=500)
+    rows = le.engine_params(ev, [p, _p(ident="P-2", elapsed=10)], {}, {})
+    floor = rows[0]
+    assert floor["value"] == 30 and floor["applies"] == 1          # 500 days in planning > the 12-month default
+
+
+def test_overrun_evidence_recommends_only_with_enough_closed_overruns():
+    from datetime import date as _d
+
+    import pandas as pd
+
+    from app.services import load_assumptions as la
+    from app.services import pattern_service as ps
+    reports = [_d(2026, 3, 4) + timedelta(days=7 * k) for k in range(30)]
+    snaps = []
+    for pid in range(1, 7):                           # six projects, "בדיקות" for 14 weeks, then טופס 4
+        for k, d in enumerate(reports):
+            st = "הרכבה חשמלית" if k == 0 else ("בדיקות" if k <= 14 else "טופס 4")
+            snaps.append({"project_id": pid, "snapshot_date": d, "stage": st, "fc": None, "dev": None,
+                          "risks": None, "to_handle": None, "finish_date_text": None})
+    projects = [{"project_id": i, "identifier": f"P-{i}", "name": "x", "manager": "m", "project_type": "הרחבה",
+                 "is_active": True} for i in range(1, 7)]
+    f = ps.Frames(pd.DataFrame(snaps), pd.DataFrame(projects),
+                  pd.DataFrame(columns=["project_id", "week_date", "text", "text_hash"]))
+    classes = {i: ("expansion", la.ALL) for i in range(1, 7)}
+    manual = {("expansion", la.ALL, "בדיקות"): type("M", (), {"manual_days": 60})()}
+    ev = la.overrun_evidence(f, classes, manual, {})
+    assert ev["done_n"] == 6 and ev["recommend"] == 98 - 60 and ev["differs"] is True
+    ev2 = la.overrun_evidence(f, {1: ("expansion", la.ALL)}, manual, {})
+    assert ev2["recommend"] is None and ev2["done_n"] == 1

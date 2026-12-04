@@ -43,6 +43,13 @@ ALL = ""                                   # station "" = every station of the t
 TYPES = lpl.TYPE_LABELS
 STATIONS = pv.STATION_LABELS
 KINDS = {"internal": "עובד פנימי", "contractor": "קבלן", "equipment": "ציוד"}
+# T1 (user-approved 2026-12-04): a current stage that already ran past its
+# assumed length keeps this many days in the load — one report month. An
+# assumption, not a measurement: `overrun_evidence` shows what the history
+# says, and the assumptions page recommends a value once there is enough.
+OVERRUN_FLOOR_DAYS = 30
+OVERRUN_APPROVED = "04/12/2026"
+
 # A role is entered as a percent of one full-time position (user 2026-11-28):
 # 100 = one person for the whole stage, 50 = half their time. The load engine
 # turns it into people (÷100). Other units are summed as entered.
@@ -167,6 +174,32 @@ def effective(ptype: str, station: str, stage: str, manual: dict, comp: dict) ->
     if stage in DEFAULT_MONTHS:
         return {"days": round(DEFAULT_MONTHS[stage] * MONTH_DAYS), "source": "default", "n": None}
     return {"days": None, "source": "missing", "n": None}
+
+
+def overrun_evidence(frames: ps.Frames, classes: dict[Any, tuple[str | None, str]], manual: dict,
+                     comp: dict) -> dict[str, Any]:
+    """How long stages that ran past their effective length went on past it —
+    the measurement behind OVERRUN_FLOOR_DAYS. Completed runs give the extra
+    days; runs still open give a lower bound. A recommendation only with
+    MIN_N completed overruns and no more open than completed (the same guard
+    as `trusted`). Pure."""
+    snaps = ps.canonical_snaps(frames.snaps) if not frames.snaps.empty else pd.DataFrame()
+    done: list[int] = []
+    open_: list[int] = []
+    for run in (lb._segments(snaps) if len(snaps) else []):
+        ptype, station = classes.get(run["project_id"], (None, ALL))
+        if not ptype or run["stage"] not in stages_for(ptype):
+            continue
+        d = effective(ptype, station, run["stage"], manual, comp)["days"]
+        if d is None or run["days"] <= d:
+            continue
+        (done if run["complete"] else open_).append(int(run["days"] - d))
+    ok = len(done) >= MIN_N and len(open_) <= len(done)
+    rec = round(median(done)) if ok else None
+    return {"value": OVERRUN_FLOOR_DAYS, "approved": OVERRUN_APPROVED, "done_n": len(done),
+            "done_median": round(median(done)) if done else None, "open_n": len(open_),
+            "open_max": max(open_) if open_ else None, "recommend": rec,
+            "differs": rec is not None and abs(rec - OVERRUN_FLOOR_DAYS) >= 7}
 
 
 def months(days: int | float | None) -> float | None:

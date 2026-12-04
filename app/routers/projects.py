@@ -762,8 +762,14 @@ async def load_assumptions_page(
     if station != la.ALL and station not in la.STATIONS:
         station = la.ALL
     data = await la.load(session)
-    comp = la.computed(data["frames"], la.project_class(data["frames"], data["links"]))
+    classes = la.project_class(data["frames"], data["links"])
+    comp = la.computed(data["frames"], classes)
+    from app.services import load_engine as le
+    live, _, _ = le.current_projects(data["frames"], classes)
+    params = le.engine_params(la.overrun_evidence(data["frames"], classes, data["manual"], comp),
+                              live, data["manual"], comp)
     return templates.TemplateResponse("load_assumptions.html", {
+        "engine_params": params,
         "request": request, "current_user": current_user, "ptype": ptype, "station": station,
         "types": la.TYPES, "stations": la.STATIONS, "kinds": la.KINDS, "sources": la.SOURCES,
         "rows": la.table(ptype, station, data["manual"], comp, data["requirements"]),
