@@ -61,3 +61,15 @@ def test_counts_only_no_identifiers_in_the_line():
     f = _frames()
     text = str(lp.compute(f, _base(f)))
     assert "P-1" not in text and "P-6" not in text
+
+
+def test_shadow_compare_restores_the_switch_and_runs_every_fix():
+    from app.services import load_engine as le2
+    f = _frames()
+    base = _base(f)
+    before = le2.P0_FIXES
+    r = lp.compare(base, {"all": {"slip_months_per_year": 3.7}, "by_stage": {}}, [], {})
+    assert le2.P0_FIXES == before
+    assert set(r["runs"]) == {"none", "T1", "T2", "T6", "T8", "all"}
+    assert r["runs"]["none"]["placed"] == r["runs"]["all"]["placed"]
+    assert "unplaced_first_model_month" in r["runs"]["all"]
