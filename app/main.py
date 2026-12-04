@@ -683,6 +683,8 @@ async def startup():
             from app.services import load_population             # counts only — who the engine sees, and why not
             async with async_session_maker() as session:
                 await load_population.snapshot(session)
+            async with async_session_maker() as session:          # P0 fixes in shadow — live pages unchanged
+                await load_population.compare_snapshot(session)
             from app.services import forecast_reliability      # same idea, for the projects' forecasts
             async with async_session_maker() as session:
                 await forecast_reliability.snapshot(session)

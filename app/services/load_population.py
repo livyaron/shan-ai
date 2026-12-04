@@ -156,3 +156,78 @@ async def snapshot(session, log: bool = True) -> dict[str, Any]:
               flush=True)
     return {"ok": True, **result}
 
+
+
+# ---------------------------------------------------------------- P0 shadow comparison
+
+COMPARE_PREFIX = "LOAD_P0_COMPARE "
+RUNS = (("none", frozenset()), ("T1", frozenset({"T1"})), ("T2", frozenset({"T2"})),
+        ("T6", frozenset({"T6"})), ("T8", frozenset({"T8"})), ("all", le.P0_ALL))
+
+
+def _one(base: dict[str, Any], rel: dict, rows: list, tri: dict) -> dict[str, Any]:
+    from app.services import load_scenarios as lsc
+    run = le.run(base)
+    months, as_of = base["months"], base["as_of"]
+    rm = date(as_of.year, as_of.month, 1)
+    i = months.index(rm) if rm in months else 0
+    cut = slice(i, i + HORIZON + 1)
+    def dur(t, st, s):
+        return la.effective(t, st, s, base["manual"], base["computed"])["days"]
+
+    integrity: Counter = Counter()
+    for x in base["projects"]:
+        pl = le.place(x, as_of, dur, le.DEFAULT_METHOD)
+        if pl["reason"]:
+            continue
+        integrity.update(pl["flags"])
+        if pl.get("compressed") and any(c["days"] == 1 for c in pl["compressed"]["stages"]):
+            integrity["compressed_one_day_stage"] += 1
+        integrity["window_covers_no_15th"] += sum(1 for _, a, b in pl["windows"] if not le._covers_a_mid(a, b))
+    ffr = ff.assess(base)["portfolio"]
+    real = next(s for s in lsc.build(base, rel, rows, tri) if s["key"] == "realistic")
+    rrun = le.run(base, real["changes"])
+    return {"placed": run["placed"], "flags_and_integrity": dict(integrity),
+            "sector": {k: v[cut] for k, v in run["series"]["sector"].items()},
+            "unplaced_first_model_month": {k: v[i + 1] for k, v in run["series"].get("unplaced", {}).items()},
+            "unstaged_first_model_month": {k: v[i + 1] for k, v in run["series"].get("unstaged", {}).items()},
+            "feasibility": {k: ffr[k] for k in ("n", "expected", "share", "p10", "p90", "by_level")},
+            "realistic": {"affected": len(real["changes"]),
+                          "sector": {k: v[cut] for k, v in rrun["series"]["sector"].items()}}}
+
+
+def compare(base: dict[str, Any], rel: dict, rows: list, tri: dict) -> dict[str, Any]:
+    """Every P0 fix alone and all together, on the same inputs. Synchronous on
+    purpose: the switch is restored before any other request can run. Pure
+    apart from the switch it restores."""
+    saved = le.P0_FIXES
+    out: dict[str, Any] = {"as_of": base["as_of"].isoformat(), "runs": {}}
+    try:
+        for name, fixes in RUNS:
+            le.P0_FIXES = fixes
+            out["runs"][name] = _one(base, rel, rows, tri)
+    finally:
+        le.P0_FIXES = saved
+    m0 = base["months"]
+    rm = date(base["as_of"].year, base["as_of"].month, 1)
+    i = m0.index(rm) if rm in m0 else 0
+    out["months"] = [m.isoformat()[:7] for m in m0[i:i + HORIZON + 1]]
+    return out
+
+
+async def compare_snapshot(session) -> dict[str, Any]:
+    """Reads the inputs (awaits), then compares with no await in between. Never raises."""
+    try:
+        from app.services import forecast_reliability as fr
+        from app.services import insight_triage as it
+        base = await le.snapshot(session)
+        if base["as_of"] is None:
+            return {"ok": False}
+        frames, p = await ps.frames_and_patterns(session)
+        result = compare(base, fr.analyse(frames), p.get("projects", []), it.triage_all(p))
+    except Exception as e:  # noqa: BLE001 — a diagnostic never stops the app
+        print(f"Warning: load P0 compare failed: {e}", flush=True)
+        return {"ok": False}
+    print(COMPARE_PREFIX + json.dumps(ps._plain(result), ensure_ascii=False, separators=(",", ":"), default=str),
+          flush=True)
+    return {"ok": True, **result}

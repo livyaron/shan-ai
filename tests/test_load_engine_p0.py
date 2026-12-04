@@ -14,6 +14,11 @@ DUR = {"הקפאת תכולה": 91, "הקפאת תצורה": 91, "תכנון": 3
        "לקראת ביצוע": 91, "עבודה אזרחית": 365, "הרכבה חשמלית": 183, "בדיקות": 91, "טופס 4": 91}
 
 
+@pytest.fixture(autouse=True)
+def _fixes_on(monkeypatch):
+    monkeypatch.setattr(le, "P0_FIXES", le.P0_ALL)
+
+
 def dur(ptype, station, stage):
     return DUR.get(stage)
 

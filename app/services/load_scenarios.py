@@ -65,7 +65,7 @@ def build(base: dict[str, Any], rel: dict[str, Any], engine_rows: list[dict[str,
         stage = p.get("stage") or ""
         r = _rate(rel, stage)
         per_year = r.get("slip_months_per_year")
-        target = p.get("fc") or p.get("dev")      # T5: the DEV anchor slips like any target
+        target = p.get("fc") or (p.get("dev") if "T5" in le.P0_FIXES else None)   # T5: DEV slips like any target
         if target and per_year and per_year > 0 and target > as_of:
             months = round(per_year * (target - as_of).days / YEAR_DAYS)
             if months > 0:
