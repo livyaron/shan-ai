@@ -33,8 +33,8 @@ def test_t1_overrun_stage_keeps_its_floor_not_one_day():
     # master: planning 500 days in (assumed 365), FC in 300 days → one day of planning
     pl = le.place(_p(elapsed=500, fc=AS_OF + timedelta(days=300)), AS_OF, dur, "scaled")
     first = pl["compressed"]["stages"][0]
-    # report 02/12 → the floor reaches past 15/01, the first model month (45 > 30)
-    assert first["stage"] == "תכנון" and first["days"] == le.first_model_mid_days(AS_OF) == 45
+    # planning keeps its sector floor (100); the first model month alone would need 45
+    assert first["stage"] == "תכנון" and first["days"] == 100 and le.first_model_mid_days(AS_OF) == 45
     assert "overrun" in pl["flags"] and _energize_end(pl) == AS_OF + timedelta(days=300)
 
 
@@ -42,8 +42,10 @@ def test_t1_overrun_counts_in_next_month_and_a_normal_stage_is_unchanged():
     pl = le.place(_p(elapsed=500, fc=AS_OF + timedelta(days=300)), AS_OF, dur, "scaled")
     s, a, b = pl["windows"][0]
     assert a <= date(2027, 1, 15) < b                       # counted in January, the first MODEL month
-    late = le.place(_p(elapsed=500, fc=date(2027, 12, 20) + timedelta(days=300)), date(2026, 12, 20), dur, "scaled")
-    assert late["windows"][0][2] == date(2026, 12, 20) + timedelta(days=30)   # late report: 30 already reaches 15/01
+    sup = le.place(_p(stage="לקראת ביצוע", elapsed=200, fc=date(2027, 7, 1)), date(2026, 12, 20), dur, "scaled")
+    assert sup["windows"][0][2] == date(2026, 12, 20) + timedelta(days=30)    # supervision 30; a late report already reaches 15/01
+    early = le.place(_p(stage="לקראת ביצוע", elapsed=200, fc=date(2027, 7, 1)), AS_OF, dur, "scaled")
+    assert early["windows"][0][2] == AS_OF + timedelta(days=45)                 # an early report: reaches past 15/01
     ok = le.place(_p(elapsed=100, fc=AS_OF + timedelta(days=3000)), AS_OF, dur, "scaled")
     assert "overrun" not in ok["flags"] and ok["windows"][0][2] >= AS_OF + timedelta(days=265)
 
@@ -139,12 +141,14 @@ def test_t8_same_sector_short_stage_is_not_counted_twice():
 def test_overrun_floor_has_one_owner_and_the_page_shows_it():
     from app.services import load_assumptions as la
     assert le.OVERRUN_FLOOR_DAYS == la.OVERRUN_FLOOR_DAYS == 30
+    assert [la.overrun_floor(s) for s in ("תכנון", "בדיקות", "לקראת ביצוע", "טופס 4", "עבודה אזרחית והרכבות", "")] \
+        == [100, 145, 30, 60, 145, 30]                                       # two sectors → the longer; none → 30
     ev = {"value": 30, "approved": "04/12/2026", "done_n": 0, "done_median": None, "open_n": 0,
           "open_max": None, "recommend": None, "differs": False}
     p = _p(elapsed=500)
     rows = le.engine_params(ev, [p, _p(ident="P-2", elapsed=10)], {}, {})
     floor = rows[0]
-    assert floor["value"] == 30 and floor["applies"] == 1          # 500 days in planning > the 12-month default
+    assert "100" in floor["value"] and floor["applies"] == 1        # 500 days in planning > the 12-month default
 
 
 def _evidence_frames(n_projects, weeks_in=14, entered=True):
@@ -175,7 +179,8 @@ def test_overrun_evidence_km_recommends_per_sector_with_enough_events():
     f = _evidence_frames(12)
     ev = la.overrun_evidence(f, {i: ("expansion", la.ALL) for i in range(1, 13)}, manual, {})
     k = ev["sectors"]["מגזר ביצוע"]
-    assert k["events"] == 12 and k["median"] == 98 - 60 and k["recommend"] == 38 and k["differs"] is True
+    assert k["events"] == 12 and k["median"] == 98 - 60 and k["recommend"] == 38
+    assert k["in_use"] == 145 and k["differs"] is True                     # compared with execution's own floor
     assert ev["truncated"] == 0 and k["lower_bound"] is False
 
 
