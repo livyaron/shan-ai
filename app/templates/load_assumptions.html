@@ -83,7 +83,8 @@
                         {% if e.differs %}<div style="color:#f2b225">⚠ מומלץ לעדכן ל-{{ e.recommend }} ימים — הנתונים שונים מההנחה</div>
                         {% else %}<div class="hint">✓ ההנחה תואמת את הנתונים</div>{% endif %}
                     {% else %}
-                        <span class="hint">אין עדיין מספיק נתונים להמלצה: {{ e.done_n }} שלבים שחרגו ונסגרו (נדרשים {{ min_n }}){% if e.done_median is not none %}, חציון {{ e.done_median }} ימים{% endif %}{% if e.open_n %} · {{ e.open_n }} עדיין חורגים, הארוך ביותר לפחות {{ e.open_max }} ימים{% endif %}. ההנחה נשארת עד שיהיו.</span>
+                        <span class="hint">אין עדיין המלצה: {{ e.done_n }} שלבים שחרגו ונסגרו{% if e.done_median is not none %} (חציון {{ e.done_median }} ימים){% endif %}{% if e.open_n %}, ו-{{ e.open_n }} שעדיין חורגים (הארוך ביותר לפחות {{ e.open_max }} ימים){% endif %}.
+                        {% if e.done_n < min_n %}נדרשים לפחות {{ min_n }} שנסגרו.{% else %}כשיש יותר חורגים פתוחים מסגורים, החציון של הסגורים מוטה כלפי מטה.{% endif %} ההנחה נשארת עד שיהיו מספיק.</span>
                     {% endif %}
                 {% else %}<span class="hint">—</span>{% endif %}</td>
             </tr>
