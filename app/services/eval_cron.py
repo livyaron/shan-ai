@@ -106,10 +106,11 @@ def start_scheduler() -> None:
         id="missions_cache_watchdog", replace_existing=True,
     )
     # 07:10 (not 07:00): keeps the XLSX off the digest's heels so the two documents
-    # don't land together. Sends the artifact prepared at 04:10.
+    # don't land together. Sundays only (user decision 05/12/2026) — on other days
+    # the prepared file is one button press away.
     sch.add_job(
         _missions_daily_xlsx,
-        CronTrigger(day_of_week=WORK_WEEK, hour=7, minute=10, timezone="Asia/Jerusalem"),
+        CronTrigger(day_of_week="sun", hour=7, minute=10, timezone="Asia/Jerusalem"),
         id="missions_daily_xlsx", replace_existing=True,
     )
     # Second brain: drip-regenerate dirty project dossiers (K per cycle,
@@ -144,7 +145,7 @@ def start_scheduler() -> None:
     logger.info("eval_cron: missions_overdue_check job registered (every 30 min, sends 07-20 IL)")
     logger.info("eval_cron: missions_daily_prewarm job registered (daily 04:10 Asia/Jerusalem)")
     logger.info("eval_cron: missions_cache_watchdog job registered (hourly)")
-    logger.info("eval_cron: missions_daily_xlsx job registered (Sun-Thu 07:10 Asia/Jerusalem)")
+    logger.info("eval_cron: missions_daily_xlsx job registered (Sun 07:10 Asia/Jerusalem)")
 
 
 def stop_scheduler() -> None:
@@ -261,6 +262,10 @@ async def _missions_daily_digest() -> None:
         return
 
     manager_roles = {RoleEnum.DEPARTMENT_MANAGER, RoleEnum.DEPUTY_DIVISION_MANAGER, RoleEnum.DIVISION_MANAGER}
+    from app.services import report_gate as rg
+
+    today = oms.today_il()
+    is_weekly_day = rg.dow_sun(today) == rg.WEEKLY_DOW_SUN
     async with async_session_maker() as session:
         counts, board_overdue = await oms.get_board_counts(session)
         board_open = sum(counts.values())
@@ -273,6 +278,13 @@ async def _missions_daily_digest() -> None:
                 missions, _total = await oms.query_missions(session, owner_id=owner_id, page=0)
                 if not missions:
                     continue
+                # Sunday always; other days only when his missions changed or one is
+                # due tomorrow (board totals and date countdowns don't count).
+                fp = rg.mission_fingerprint(missions)
+                last = await rg.last_fingerprint(session, owner_id, rg.KIND_MISSIONS_DIGEST)
+                if not rg.should_send(fp, last, is_weekly_day,
+                                      extra_trigger=rg.has_due_tomorrow(missions, today)):
+                    continue
                 totals = (board_open, board_overdue) if owner.role in manager_roles else None
                 await bot.send_message(
                     chat_id=owner.telegram_id,
@@ -280,6 +292,7 @@ async def _missions_daily_digest() -> None:
                     parse_mode="HTML",
                     reply_markup=oms.build_digest_keyboard(missions),
                 )
+                await rg.record_sent(session, owner_id, rg.KIND_MISSIONS_DIGEST, fp)
             except Exception as e:
                 logger.error(f"missions_daily_digest: send failed for user {owner_id}: {e}")
 
@@ -336,7 +349,7 @@ async def _missions_cache_watchdog() -> None:
 
 
 async def _missions_daily_xlsx() -> None:
-    """Send the prepared board report to the war-room operators (Sun-Thu 07:10 IL)."""
+    """Send the prepared board report to the war-room operators (Sun 07:10 IL)."""
     from io import BytesIO
     from app.database import async_session_maker
     from app.services.telegram_polling import telegram_bot
@@ -458,6 +471,9 @@ async def _project_report_cron() -> None:
     current_hour    = now_il.hour
     current_minute  = now_il.minute
 
+    from app.services import report_gate as rg
+
+    project_rows: list[tuple] | None = None   # loaded once, only if an every-day schedule is due
     async with async_session_maker() as session:
         schedules = (await session.execute(
             select(ProjectReportSchedule).where(ProjectReportSchedule.enabled == True)
@@ -481,11 +497,24 @@ async def _project_report_cron() -> None:
             if not user:
                 continue
 
+            # "Every day" schedule: Sunday always, other days only when a project's
+            # stage / target / manager / risks changed. A fixed-day schedule is weekly.
+            fp = None
+            if sched.day_of_week is None:
+                if project_rows is None:
+                    project_rows = await rg.load_active_project_rows(session)
+                fp = rg.project_fingerprint(project_rows)
+                last = await rg.last_fingerprint(session, user.id, rg.KIND_PROJECT_REPORT)
+                if not rg.should_send(fp, last, current_dow_sun == rg.WEEKLY_DOW_SUN):
+                    continue
+
             logger.info(f"project_report_cron: sending report for user {user.id} ({user.username})")
             ok = await auto_send_project_report(user, session, bot)
             if ok:
                 sched.last_sent_at = datetime.utcnow()
                 await session.commit()
+                if fp is not None:
+                    await rg.record_sent(session, user.id, rg.KIND_PROJECT_REPORT, fp)
 
         # ── User report schedules ─────────────────────────────────────
         for sched in schedules:
@@ -505,7 +534,17 @@ async def _project_report_cron() -> None:
             if not user or not user.telegram_id:
                 continue
 
-            from app.services.weekly_report_service import generate_report_for_user, send_report_to_user
+            from app.services.weekly_report_service import (
+                generate_report_for_user, send_report_to_user, _gather_raw_data,
+            )
+            # "Every day" schedule: Sunday always, other days only when the user's
+            # decisions / pending approvals changed (checked before any LLM call).
+            ur_fp = None
+            if sched.ur_dow is None:
+                ur_fp = rg.data_fingerprint(await _gather_raw_data(user, session))
+                last = await rg.last_fingerprint(session, user.id, rg.KIND_USER_REPORT)
+                if not rg.should_send(ur_fp, last, current_dow_sun == rg.WEEKLY_DOW_SUN):
+                    continue
             logger.info(f"project_report_cron: sending user report for user {user.id} ({user.username})")
             try:
                 sections = await generate_report_for_user(user, session, sent_via="cron")
@@ -513,6 +552,8 @@ async def _project_report_cron() -> None:
                     await send_report_to_user(bot, user.telegram_id, sections)
                 sched.ur_last_sent_at = datetime.utcnow()
                 await session.commit()
+                if ur_fp is not None:
+                    await rg.record_sent(session, user.id, rg.KIND_USER_REPORT, ur_fp)
             except Exception as exc:
                 logger.error(f"user_report_cron failed for user {user.id}: {exc}")
 

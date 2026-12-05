@@ -903,6 +903,23 @@ class JobRun(Base):
     __table_args__ = (UniqueConstraint("job_name", "run_key"),)
 
 
+class ReportFingerprint(Base):
+    """Last-sent content hash per (user, scheduled report) — see report_gate.
+
+    A daily report is skipped when its content hash equals the last one sent,
+    except on the weekly day. New table → create_all builds it; no ALTER needed.
+    """
+    __tablename__ = "report_fingerprints"
+
+    id          = Column(Integer, primary_key=True)
+    user_id     = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    report_kind = Column(String(32), nullable=False)
+    fingerprint = Column(String(64), nullable=False)
+    sent_at     = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("user_id", "report_kind"),)
+
+
 class ConversationSummary(Base):
     """Rolling per-user conversation summary (second brain, Option D).
 
