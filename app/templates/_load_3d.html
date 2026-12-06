@@ -31,15 +31,16 @@
     body.zoom-open { overflow: hidden; }
     @media (prefers-reduced-motion: reduce) { #load3d-bg { transition: none; } }
 </style>
-{% if l3d_bg is not defined or l3d_bg %}
+{# ① quiet background behind data (2026-12-04): the hologram is off unless a page sets l3d_bg = true #}
+{% if l3d_bg is defined and l3d_bg %}
 <canvas id="load3d-bg" aria-hidden="true"></canvas>
 <script>document.body.classList.add('l3d');</script>
 {% endif %}
 <script src="/static/vendor/gsap.min.js"></script>
 <script src="/static/vendor/ScrollTrigger.min.js"></script>
 <script src="/static/vendor/vanilla-tilt.min.js"></script>
-<script src="/static/js/load3d.js?v=8"></script>
-{% if l3d_bg is not defined or l3d_bg %}
+<script src="/static/js/load3d.js?v=9"></script>
+{% if l3d_bg is defined and l3d_bg %}
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
                                      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
 <script type="module" src="/static/js/load3d_bg.js?v=2"></script>

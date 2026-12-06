@@ -1,0 +1,42 @@
+{# The five read-only load screens of 2026-12-04 (compare, journey, changes, capacity,
+   present): fonts, the load palette and the shared cards — the look of load_page.html.
+   Included in <head> before _load_ui.html. Style only. #}
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+    :root { --bg-deep: #070b12; --bg-card: #0f1826; --bg-raise: #131f31; --border: #1a2d47; --border-hi: #1e3a5f;
+            --cyan: #00d4ff; --purple: #8b9cf4; --text-1: #e2e8f0; --text-2: #a9b6c8; --text-3: #8b9bb2; --grid: #1c2a3e;
+            --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+            --ok: #53c556; --bad: #eb6263; --warn: #fbb315; --fileA: #f5a623; --calB: #338ced;
+            --mono: 'IBM Plex Mono', monospace; --ui: 'Heebo', system-ui, sans-serif; }
+    body { background: radial-gradient(1100px 520px at 90% -12%, rgba(51,140,237,.10), transparent 60%), var(--bg-deep);
+           color: var(--text-1); font-family: var(--ui); min-height: 100vh; }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 1.4rem 1rem 4rem; }
+    h1 { font-size: 1.55rem; font-weight: 800; background: linear-gradient(135deg, #fff, #9dc8f7 50%, var(--purple));
+         -webkit-background-clip: text; background-clip: text; color: transparent; }
+    h2 { font-size: 1.02rem; font-weight: 700; color: var(--text-1); margin: 0; }
+    .sub { color: var(--text-2); } .hint { color: var(--text-3); } .n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .card-x { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.1rem; margin-bottom: 1.1rem; }
+    .sec-h { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+    .empty { border: 1px dashed var(--border-hi); border-radius: 14px; padding: 1.2rem; color: var(--text-2); text-align: center; }
+    .ldt-seg { display: inline-flex; flex-wrap: wrap; background: #0b1320; border: 1px solid var(--border-hi); border-radius: 999px; padding: 3px; }
+    .ldt-seg button { background: none; border: 0; color: var(--text-2); padding: .3rem .9rem; font-size: 13.5px; border-radius: 999px;
+                      transition: background .15s ease-out, color .15s ease-out; }
+    .ldt-seg button.on { background: var(--bg-raise); color: #fff; box-shadow: 0 0 0 1px var(--border-hi); font-weight: 600; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem; margin: .2rem 0 1.1rem; }
+    .kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: .9rem 1rem .7rem; position: relative; }
+    .kpi .lab { color: var(--text-2); font-weight: 500; }
+    .kpi .val { font-size: 2.2rem; font-weight: 800; line-height: 1.05; margin: .15rem 0; color: #fff; }
+    .kpi .val small { font-size: .95rem; font-weight: 500; color: var(--text-3); margin-inline-start: .3rem; }
+    .kpi .foot { color: var(--text-3); }
+    table.t { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    table.t th { color: var(--text-2); font-weight: 500; text-align: right; border-bottom: 1px solid var(--border-hi); padding: .35rem .45rem; white-space: nowrap; }
+    table.t td { border-bottom: 1px solid var(--border); padding: .32rem .45rem; vertical-align: middle; }
+    table.t a { color: var(--text-1); }
+    select.form-select, input.form-control { background-color: #0b1320; color: var(--text-1); border-color: var(--border-hi); font-size: .86rem; }
+    .up { color: var(--warn); } .dn { color: var(--ok); }
+    @media (prefers-reduced-motion: no-preference) {
+        html:not(.ld-rm) .kpi, html:not(.ld-rm) .card-x { animation: ld-rise .6s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+    }
+    @keyframes ld-rise { from { opacity: 0; transform: translateY(12px); } }
+</style>

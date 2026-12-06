@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — שני תרחישים</title>
+{% include "_load_new_css.html" %}
+<style>
+    .sum2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-bottom: 1.1rem; }
+    .sum2 .kpi { transition: opacity .3s ease-out; } .sum2 .kpi.dim { opacity: .4; }
+    .sum2 .kpi .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: .4rem; }
+    #cmp { display: block; width: 100%; height: 280px; }
+    .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .chips button { background: #0b1320; border: 1px solid var(--border-hi); color: var(--text-2); border-radius: 999px; padding: .25rem .85rem; font-size: 13.5px; }
+    .chips button.on { color: #04121c; background: var(--cyan); border-color: var(--cyan); font-weight: 700; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: .3rem 0; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+    .db-row { display: grid; grid-template-columns: minmax(150px, 230px) 1fr 70px; gap: .6rem; align-items: center; padding: .3rem 0; border-bottom: 1px solid var(--border); }
+    .db-row a { color: var(--text-1); text-decoration: none; font-size: .88rem; } .db-row a:hover { text-decoration: underline; }
+    .db { position: relative; height: 22px; }
+    .db .ln { position: absolute; top: 10px; height: 2px; background: linear-gradient(270deg, var(--fileA), var(--calB)); opacity: .7; }
+    .db .a, .db .b { position: absolute; top: 4px; width: 14px; height: 14px; margin-right: -7px; border-radius: 50%; }
+    .db .a { background: var(--fileA); } .db .b { background: var(--calB); box-shadow: 0 0 8px rgba(51,140,237,.7); }
+    .db-ax { position: relative; height: 18px; font-size: 12.5px; color: var(--text-3); }
+    .db-ax span { position: absolute; transform: translateX(50%); }
+    .gapm { font-family: var(--mono); font-weight: 600; color: #ff8a8d; text-align: left; }
+    @media (max-width: 640px) { .sum2 { grid-template-columns: 1fr; } .db-row { grid-template-columns: 1fr 60px; } .db-row .db { grid-column: 1 / -1; } }
+</style>
+{% include "_load_ui.html" %}
+</head>
+<body data-zoom="#chart-card">
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
+        <div>
+            <h1>⚖️ שני תרחישים זה לצד זה</h1>
+            <div class="sub">נכון לדוח {{ as_of|il_date if as_of else '—' }} · לפי ההחלטה מ-4.12: לפרויקטים עם יחס דחיפות נמוך מ-{{ cfg.UNREALISTIC_RATIO }} מוצגות שתי תמונות על אותו ציר.
+                <b style="color:var(--fileA)">A — לפי תאריך החשמול בקובץ</b> (המצב הקיים, השלבים נדחסים) · <b style="color:#84b9f3">B — לפי משך שלבים מכויל</b> (השלבים בגודלם המלא, מהיום והלאה). כל שאר הפרויקטים זהים בשני התרחישים.</div>
+        </div>
+        <a href="/dashboard/projects/load" class="btn btn-outline-secondary btn-sm">→ לעומסים</a>
+    </div>
+    {% set ld_tab = 'compare' %}{% include "_load_tabs.html" %}
+
+    {% if not payload %}
+    <div class="empty">אין עדיין דוח שבועי טעון.</div>
+    {% else %}
+    <div class="ld-note mb-3"><span class="ld-pending">{{ cfg.PENDING }}</span>
+        משך השלבים של תרחיש B עדיין <b>לא כויל</b> — עד שהמנהלים ימסרו ערכים, B משתמש במשכים שהמערכת כבר משתמשת בהם היום (הנחות היסוד: ידני / מחושב / ברירת מחדל). הטבלה בתחתית המסך מראה כל משך ואת המקור שלו.</div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+        <div class="ldt-seg" id="mode" role="group" aria-label="תצוגה">
+            <button data-m="a">לפי הקובץ</button><button data-m="both" class="on">זה לצד זה</button><button data-m="b">לפי משך מכויל</button>
+        </div>
+        <div class="chips" id="sectors" role="group" aria-label="מגזר"></div>
+    </div>
+
+    <div class="sum2">
+        <div class="kpi" id="k-a" style="--i:0"><div class="lab"><span class="sw" style="background:var(--fileA)"></span>לפי תאריך בקובץ · שיא חודשי</div>
+            <div class="val n"><span>0</span><small></small></div><div class="foot"></div></div>
+        <div class="kpi" id="k-b" style="--i:1"><div class="lab"><span class="sw" style="background:var(--calB)"></span>לפי משך מכויל · שיא חודשי <span class="ld-pending">{{ cfg.PENDING }}</span></div>
+            <div class="val n"><span>0</span><small></small></div><div class="foot"></div></div>
+    </div>
+
+    <div class="card-x" id="chart-card">
+        <div class="sec-h"><div><h2 id="c-title">עומס חודשי</h2>
+            <div class="hint">פרויקטים פעילים במקביל במגזר, 36 החודשים מחודש הדוח. הזמן זורם מימין לשמאל. החלפת תצוגה או מגזר משנה את גובה ורוחב העמודות בהדרגה — כך רואים לאן העומס זז.</div></div></div>
+        <div class="legend"><span><i style="background:var(--fileA)"></i>A · לפי הקובץ</span><span><i style="background:var(--calB)"></i>B · לפי משך מכויל</span>
+            <span><i style="background:none;border-top:2px dashed var(--text-3);height:0;border-radius:0"></i>קיבולת — <span id="cap-note"></span></span></div>
+        <svg id="cmp" role="img" aria-label="עומס חודשי בשני התרחישים"></svg>
+    </div>
+
+    <div class="card-x">
+        <div class="sec-h"><div><h2>לכל פרויקט: תאריך בקובץ מול תאריך מכויל ({{ payload.rows|length }})</h2>
+            <div class="hint"><b style="color:var(--fileA)">●</b> תאריך החשמול בגרף לפי הקובץ · <b style="color:#84b9f3">●</b> תאריך החשמול לפי משך מכויל (כרגע המשכים הנוכחיים — {{ cfg.PENDING }}) · מימין = מוקדם · ממוין לפי הפער.</div></div></div>
+        {% if not payload.rows %}
+        <div class="hint">אין כרגע פרויקטים עם יחס דחיפות נמוך מ-{{ cfg.UNREALISTIC_RATIO }}.</div>
+        {% else %}
+        <div class="db-ax" id="db-ax"></div>
+        <div id="db"></div>
+        {% endif %}
+    </div>
+
+    <div class="card-x">
+        <div class="sec-h"><div><h2>משך השלבים של תרחיש B (חודשים)</h2>
+            <div class="hint">כל התחנות. כל ערך כאן הוא המשך שהמערכת משתמשת בו היום, עם המקור שלו — <b>לא ערך מכויל</b>. ערך מכויל ייכנס ל-<span class="n">load_display_config.CALIBRATED_MONTHS</span> אחרי שהמנהלים ימסרו אותו.</div></div></div>
+        <div style="overflow-x:auto"><table class="t">
+            <tr><th>שלב</th>{% for t, lbl in types.items() %}<th>{{ lbl }}</th>{% endfor %}</tr>
+            {% for r in durations %}
+            <tr><td>{{ r.stage }}</td>
+                {% for t in types %}{% set c = r.cells.get(t) %}
+                <td>{% if c %}<span class="n">{{ c.months if c.months is not none else '—' }}</span>
+                    <span class="hint">{{ c.source }}{% if c.n %} · n={{ c.n }}{% endif %}</span>
+                    {% if c.pending %}<span class="ld-pending" title="{{ cfg.PENDING }}">ממתין</span>{% endif %}{% else %}<span class="hint">—</span>{% endif %}</td>
+                {% endfor %}</tr>
+            {% endfor %}
+        </table></div>
+    </div>
+    {% endif %}
+</div>
+
+{% if payload %}
+<script>
+(function () {
+    const D = {{ payload|tojson }}, TL = {{ type_labels|tojson }}, NO_CAP = {{ cfg.NO_CAPACITY|tojson }};
+    const MOTION = LDUI.motion(), NS = "http://www.w3.org/2000/svg", N = 36;
+    const ORDER = ["מגזר תכנון", "מגזר פיקוח", "מגזר ביצוע", "ניהול פרויקטים"];
+    const ri = Math.max(0, D.months.findIndex(function (m) { return m.slice(0, 7) === D.as_of.slice(0, 7); }));
+    const MONTHS = D.months.slice(ri, ri + N);
+    let sector = D.a["מגזר ביצוע"] ? "מגזר ביצוע" : (ORDER.find(function (k) { return D.a[k]; }) || Object.keys(D.a)[0]);
+    let mode = "both", bars = null, peaks = { a: 0, b: 0 }, still = false;
+    const h = LDUI.h, fm = LDUI.fm;
+    function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+    function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+    function vals(s) { return (s[sector] || []).slice(ri, ri + N).map(function (v) { return v || 0; }); }
+    function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+    // ---- sector chips
+    function chips() {
+        const box = document.getElementById("sectors"); clear(box);
+        ORDER.filter(function (k) { return D.a[k]; }).forEach(function (k) {
+            const b = h("button", k === sector ? "on" : "", k, box); b.type = "button";
+            b.addEventListener("click", function () { sector = k; chips(); draw(); });
+        });
+    }
+    // ---- summary cards: the peak and how many months above capacity
+    function summary(a, b) {
+        const cap = D.capacity[sector];
+        [["a", a], ["b", b]].forEach(function (p) {
+            const card = document.getElementById("k-" + p[0]), v = p[1], pk = Math.max.apply(null, v.concat([0])), at = v.indexOf(pk);
+            LDUI.countUp(card.querySelector(".val span"), pk, false, peaks[p[0]]); peaks[p[0]] = pk;
+            card.querySelector(".val small").textContent = pk ? "ב-" + fm(MONTHS[at]) : "";
+            card.querySelector(".foot").textContent = cap ? "מעל הקיבולת ב-" + v.filter(function (x) { return x > cap; }).length + " חודשים" : "חודשים מעל הקיבולת: " + NO_CAP;
+            card.classList.toggle("dim", mode !== "both" && mode !== p[0]);
+        });
+        document.getElementById("cap-note").textContent = cap ? cap + " פרויקטים" : NO_CAP;
+    }
+    // ---- the chart: bars change height and width between the three views (attribute tween, ≤ 1s)
+    function draw() {
+        const svg = document.getElementById("cmp"); clear(svg);
+        const W = svg.clientWidth || 900, H = 280, pad = { l: 30, r: 6, t: 14, b: 26 };
+        svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+        const a = vals(D.a), b = vals(D.b), cap = D.capacity[sector];
+        document.getElementById("c-title").textContent = "עומס חודשי · " + sector;
+        summary(a, b);
+        const max = Math.max(1, cap || 0, Math.max.apply(null, a.concat(b))) * 1.12, bw = (W - pad.l - pad.r) / MONTHS.length;
+        const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
+        [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.12 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg);
+            const t = el("text", { x: pad.l - 4, y: y(v) + 4, fill: css("--text-3"), "font-size": 11, "text-anchor": "end" }, svg); t.textContent = v; });
+        MONTHS.forEach(function (m, i) { if (m.slice(5, 7) === "01" || i === 0) { const t = el("text", { x: W - pad.r - (i + .5) * bw, y: H - 8, fill: i ? css("--text-3") : css("--cyan"), "font-size": 11, "text-anchor": "middle" }, svg); t.textContent = i ? m.slice(0, 4) : "דוח " + fm(m); } });
+        if (cap) el("line", { x1: pad.l, x2: W - pad.r, y1: y(cap), y2: y(cap), stroke: css("--text-2"), "stroke-dasharray": "6 4" }, svg);
+        const target = function () {
+            return MONTHS.map(function (_, i) {
+                const x0 = W - pad.r - (i + 1) * bw + bw * .12, w = bw * .76;
+                const wa = mode === "both" ? w / 2 : mode === "a" ? w : 0, wb = mode === "both" ? w / 2 : mode === "b" ? w : 0;
+                // RTL: A sits on the right half, B on the left
+                return { a: { x: x0 + w - wa, w: wa, y: y(a[i]), h: y(0) - y(a[i]) }, b: { x: x0, w: wb, y: y(b[i]), h: y(0) - y(b[i]) } };
+            });
+        };
+        const to = target(), from = bars && bars.length === to.length && MOTION ? bars : null;
+        const rects = MONTHS.map(function (m, i) {
+            const ra = el("rect", { rx: 2, fill: css("--fileA") }, svg), rb = el("rect", { rx: 2, fill: css("--calB") }, svg);
+            const tt = el("title", {}, ra); tt.textContent = fm(m) + " · A: " + a[i] + " · B: " + b[i];
+            const tb = el("title", {}, rb); tb.textContent = tt.textContent;
+            return { a: ra, b: rb };
+        });
+        const set = function (k) {
+            rects.forEach(function (r, i) {
+                ["a", "b"].forEach(function (s) {
+                    const t = to[i][s], f = from ? from[i][s] : { x: t.x, w: t.w, y: y(0), h: 0 };
+                    r[s].setAttribute("x", f.x + (t.x - f.x) * k); r[s].setAttribute("width", Math.max(0, f.w + (t.w - f.w) * k));
+                    r[s].setAttribute("y", f.y + (t.y - f.y) * k); r[s].setAttribute("height", Math.max(0, f.h + (t.h - f.h) * k));
+                });
+            });
+        };
+        bars = to;
+        if (!MOTION || still) { set(1); return; }
+        const t0 = performance.now(), dur = from ? 850 : 800, ease = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+        (function step(t) { const k = ease(Math.min(1, (t - t0) / dur)); set(k); if (k < 1) requestAnimationFrame(step); })(t0);
+    }
+    // ---- dumbbells: one row per low-ratio project, on one time axis
+    function dumbbells() {
+        const box = document.getElementById("db"); if (!box) return;
+        const ds = D.rows.reduce(function (acc, r) { if (r.a) acc.push(r.a); if (r.b) acc.push(r.b); return acc; }, [D.as_of]).sort();
+        const t0 = new Date(D.as_of).getTime(), t1 = Math.max(t0 + 1, new Date(ds[ds.length - 1]).getTime());
+        const pos = function (d) { return 100 * (new Date(d).getTime() - t0) / (t1 - t0); };
+        const ax = document.getElementById("db-ax");
+        for (let y = new Date(D.as_of).getFullYear() + 1; new Date(y + "-01-01").getTime() <= t1; y++) {
+            const s = h("span", "", String(y), ax); s.style.right = pos(y + "-01-01") + "%";
+        }
+        D.rows.forEach(function (r, i) {
+            const row = h("div", "db-row", undefined, box);
+            const a = h("a", "", r.name, row); a.href = LDUI.projectHref(r.id); a.title = r.stage + " · יחס " + r.ratio + " · " + (TL[r.type] || r.type);
+            const db = h("div", "db", undefined, row);
+            if (r.a && r.b) { const ln = h("i", "ln", undefined, db); ln.style.right = Math.min(pos(r.a), pos(r.b)) + "%"; ln.style.width = Math.abs(pos(r.b) - pos(r.a)) + "%"; }
+            if (r.a) { const d = h("i", "a", undefined, db); d.style.right = pos(r.a) + "%"; d.title = "לפי הקובץ: " + LDUI.fd(r.a); }
+            if (r.b) { const d = h("i", "b", undefined, db); d.style.right = pos(r.b) + "%"; d.title = "לפי משך מכויל: " + LDUI.fd(r.b); }
+            h("div", "gapm", r.gap === null ? "—" : (r.gap > 0 ? "+" : "") + r.gap + " ח׳", row);
+            // the blue dot slides out of the orange one — first entry, short lists only
+            if (MOTION && D.rows.length <= 60 && r.a && r.b) {
+                const bd = db.querySelector(".b"), dx = (pos(r.b) - pos(r.a)) / 100 * (db.clientWidth || 0);
+                bd.animate([{ transform: "translateX(" + dx + "px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 800, delay: Math.min(1200, i * 30), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+            }
+        });
+    }
+    document.querySelectorAll("#mode button").forEach(function (b) {
+        b.addEventListener("click", function () { document.querySelectorAll("#mode button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); mode = b.dataset.m; draw(); });
+    });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { bars = null; still = true; draw(); still = false; }, 180); });
+    chips(); draw(); dumbbells();
+})();
+</script>
+{% endif %}
+{% include "_load_3d.html" %}
+</body>
+</html>

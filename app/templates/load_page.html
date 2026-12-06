@@ -107,17 +107,50 @@
         @keyframes pulse { 0%, 100% { opacity: .85; } 50% { opacity: .25; } }
             /* FC chart: the hovered month lights up, the rest dims */
         #fc-chart .fc-seg { transition: opacity .2s, filter .2s; } #fc-chart.fc-hov .fc-seg { opacity: .35; } #fc-chart.fc-hov .fc-seg.on { opacity: 1; filter: brightness(1.35) drop-shadow(0 0 10px #fff6) !important; }
+        /* display recommendations 2026-12-04 */
+        .kpi { cursor: pointer; transition: border-color .15s ease-out, box-shadow .15s ease-out; text-align: right; color: inherit; width: 100%; }
+        .kpi:hover, .kpi:focus-visible { border-color: var(--border-hi); box-shadow: 0 0 0 1px var(--border-hi), 0 14px 34px -18px rgba(0,212,255,.35); outline: none; }
+        .kpi.alert { border-color: rgba(235,98,99,.45); } .kpi.alert .val span { color: #ff8a8d; } .kpi.alert .lab { color: #ffb3b4; font-weight: 600; }
+        .kpi .go { position: absolute; top: .8rem; inset-inline-end: .9rem; color: var(--text-3); font-size: 13px; }
+        .people { margin-top: .6rem; }
+        #fc-chart { height: 250px; }
+        .fc-line { fill: none; stroke: var(--warn); stroke-width: 2.2; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(251,179,21,.6)); }
+        .tip .row-t { display: flex; gap: .5rem; flex-wrap: wrap; color: var(--text-2); }
+        .tip .go { color: #7dd3fc; margin-top: .25rem; }
+        .scale i { width: 160px; background: linear-gradient(270deg, #17346e, #16789f, #26a65b, #bec83c, #f5a623, #e23e3e); }
+        .heat td { transition: opacity .15s ease-out; cursor: default; }
+        .heat td.pick { cursor: pointer; }
+        .heat.hx td:not(.x) { opacity: .4; } .heat.hx td.cur { outline: 2px solid #fff; outline-offset: -1px; }
+        .heat.hx th.x { color: #fff; }
+        .heat td { animation: none; }
+        @media (prefers-reduced-motion: no-preference) { .heat td.wave { animation: wave .6s cubic-bezier(.2,.8,.2,1) backwards; } }
+        @keyframes wave { from { opacity: 0; transform: scale(.6); } }
+        .srt { cursor: pointer; user-select: none; } .srt::after { content: " ⇅"; color: var(--text-3); font-size: 12px; } .srt.asc::after { content: " ▲"; } .srt.desc::after { content: " ▼"; }
+        .gap { position: relative; height: 10px; min-width: 140px; border-radius: 5px; background: rgba(148,163,184,.08); margin-bottom: .15rem; }
+        .gap i { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 5px; display: block; }
+        .gap .need { background: rgba(235,98,99,.75); } .gap .have { background: #338ced; box-shadow: 0 0 0 1px #0f1826; }
+        .rb { display: inline-block; min-width: 3.4rem; text-align: center; border-radius: 999px; padding: .08rem .5rem; font-family: var(--mono); font-weight: 600; font-size: 13px; }
+        .rb.bad { background: rgba(235,98,99,.18); color: #ff8a8d; border: 1px solid rgba(235,98,99,.5); }
+        .rb.warn { background: rgba(231,102,36,.15); color: #ffae7a; } .rb.mid { background: rgba(251,179,21,.12); color: #f0c35a; } .rb.ok { background: rgba(83,197,86,.12); color: #8be08d; }
+        .ldt-seg { display: inline-flex; background: #0b1320; border: 1px solid var(--border-hi); border-radius: 999px; padding: 3px; }
+        .ldt-seg button { background: none; border: 0; color: var(--text-2); padding: .25rem .8rem; font-size: 13px; border-radius: 999px; transition: background .15s ease-out, color .15s ease-out; }
+        .ldt-seg button.on { background: var(--bg-raise); color: #fff; box-shadow: 0 0 0 1px var(--border-hi); font-weight: 600; }
+        .ldt-seg button:disabled:not(.on) { opacity: .5; cursor: not-allowed; }
 </style>
+{% include "_load_ui.html" %}
 </head>
-<body data-zoom="#fc-card, #tg-card, #heat-card, .mc" data-tilt-cards=".kpi">
+<body data-zoom="#fc-card, #heat-card, .mc" data-tilt-cards=".kpi">
 {% include "_navbar.html" %}
 <div class="wrap">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
         <div>
             <h1>📈 ניתוח עומסים</h1>
             <div class="sub">נכון לדוח {{ as_of|il_date if as_of else '—' }} · עד חודש הדוח — בפועל, לפי הדוחות השבועיים · אחריו — המודל: השלבים של כל פרויקט נפרשים אחורה מיעד החשמול לפי הנחות היסוד.</div>
         </div>
-        <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
+        <div class="d-flex gap-2">
+            {% if result %}<a href="/dashboard/projects/load/present" class="btn btn-info btn-sm" title="ארבע שקופיות למנהלים">▶ הצג</a>{% endif %}
+            <a href="/dashboard/projects" class="btn btn-outline-secondary btn-sm">→ חזרה לפרויקטים</a>
+        </div>
     </div>
     {% set ld_tab = 'load' %}{% include "_load_tabs.html" %}
 
@@ -134,6 +167,10 @@
             </div>
             <div class="d-flex gap-2 align-items-center flex-wrap">
                 <span class="scen-on" id="scen-on">🧪 מוצג תרחיש · <button class="btn btn-link btn-sm p-0" id="scen-off" style="color:#c9c0ff">הסתר</button></span>
+                <div class="ldt-seg" id="scale" role="group" aria-label="סולם">
+                    <button data-scale="shared" class="on" title="אותו ציר לכל הכרטיסים — 45 נראה קטן מ-85">סולם משותף</button>
+                    <button data-scale="own">סולם לכל כרטיס</button>
+                </div>
                 <div class="seg" id="views">
                     <button data-view="sector" class="on">מגזרים</button>
                     <button data-view="stage">שלבים</button>
@@ -143,7 +180,10 @@
             </div>
         </div>
         <div class="multi" id="multi"></div>
-        <div class="hint mt-2">שטח מלא = בפועל · שטח בהיר = המודל · קו מקווקו סגול = התרחיש · הקו האנכי = חודש הדוח. מעבר עם העכבר על גרף אחד מראה את אותו חודש בכולם.</div>
+        <div class="hint mt-2">שטח מלא = בפועל · שטח בהיר = המודל · קו מקווקו סגול = התרחיש · הקו האנכי = חודש הדוח · נקודה פועמת = השיא ב-24 החודשים · הצללה מקווקוות = אופק חלקי: אחרי {{ display.partial }} חודשים המודל לא מכניס פרויקטים חדשים, ולכן העומס רק יורד. מעבר עם העכבר על גרף אחד מראה את אותו חודש בכולם; לחיצה פותחת את הפרויקטים של החודש.</div>
+        {% set cov = display.coverage %}
+        <div class="ld-note people" id="people-note">עומס = מספר פרויקטים. כדי לראות אנשים, יש להשלים משאבים —
+            {{ cov.defined }} מתוך {{ cov.total }} שלבים (סוג פרויקט × שלב) מוגדרים. <a href="/dashboard/projects/load/assumptions">להשלמה בהנחות היסוד ←</a></div>
         {% set unst = ((result.series.unstaged or {}).values()|first or [])|select|list %}
         {% if unst %}<div class="hint mt-1">{{ unst|last }} פרויקטים בלי שלב בחודש הדוח לא נספרים באף מגזר — הם ברשימת בדיקת הנתונים.</div>{% endif %}
     </div>
@@ -151,30 +191,29 @@
     {% if fc_months %}
     <div class="card-x" id="fc-card">
         <div class="sec-h">
-            <div><h2>📅 תאריכי חשמול מסתמנים — 36 החודשים הבאים</h2>
-                <div class="hint">תאריך הסיום המסתמן של כל פרויקט חי, כפי שמנהל הפרויקט עדכן בקובץ — בלי מודל. צבע = סוג הפרויקט. ריחוף מראה את הפרויקטים, לחיצה פותחת רשימה.</div></div>
-            <div class="hint" id="fc-sum"></div>
+            <div><h2>📅 מסתמן מול יעד — 36 החודשים הבאים</h2>
+                <div class="hint">עמודות = תאריך החשמול המסתמן של כל פרויקט חי, כפי שמנהל הפרויקט עדכן בקובץ (בלי מודל), לפי סוג הפרויקט. קו = יעד: החשמולים בגרף העומסים — תאריך החשמול המסתמן, ולפרויקט שהתאריך שלו כבר עבר — לפי ההנחות. ריחוף = סיכום קצר · לחיצה = כל הרשימה.</div></div>
+            <div class="d-flex flex-column align-items-end gap-1">
+                <div class="ldt-seg" id="fc-mode" role="group" aria-label="תצוגה">
+                    <button data-m="both" class="on">שניהם</button><button data-m="fc">מסתמן</button><button data-m="target">יעד</button>
+                </div>
+                <div class="hint" id="fc-sum"></div>
+            </div>
         </div>
         <div class="legend" id="fc-legend"></div>
-        <svg id="fc-chart" role="img" aria-label="תאריכים מסתמנים לפי חודש"></svg>
-        <div id="fc-list"></div>
+        <svg id="fc-chart" role="img" aria-label="תאריכים מסתמנים מול יעד, לפי חודש"></svg>
     </div>
     {% endif %}
 
-    <div class="card-x" id="tg-card">
-        <div class="sec-h">
-            <div><h2>⚡ יעדי חשמול לפי חודש</h2>
-                <div class="hint">החשמולים בגרף העומסים: תאריך החשמול המסתמן, ולפרויקט שתאריך החשמול שלו כבר עבר — לפי ההנחות. כאן רואים גם את התרחיש. לחיצה על עמודה מראה את הפרויקטים.</div></div>
-            <div class="hint" id="t-sum"></div>
-        </div>
-        <svg id="targets" role="img" aria-label="יעדי חשמול לפי חודש"></svg>
-        <div id="t-list"></div>
-    </div>
-
     <div class="card-x" id="heat-card">
         <div class="sec-h">
-            <div><h2>מפת חום — 24 החודשים הבאים</h2><div class="hint">צבע בהיר = עומס גבוה. אותו סולם לכל השורות, כך שאפשר להשוות ביניהן. המסגרת = חודש הדוח.</div></div>
-            <span class="scale">נמוך <i></i> גבוה</span>
+            <div><h2>מפת חום — 24 החודשים הבאים</h2><div class="hint">כחול כהה = עומס נמוך, דרך ירוק וצהוב, אדום = גבוה. אותו סולם לכל השורות, כך שאפשר להשוות ביניהן. המסגרת = חודש הדוח (בפועל). ריחוף מדגיש את השורה והעמודה; לחיצה על תא פותחת את הפרויקטים.</div></div>
+            <div class="d-flex flex-column align-items-end gap-1">
+                <div class="ldt-seg" id="heat-mode" role="group" aria-label="מדד">
+                    <button class="on" disabled>מספר פרויקטים</button><button disabled title="אין קיבולת מוגדרת — יש להשלים משאבים בהנחות היסוד">% מקיבולת</button>
+                </div>
+                <span class="scale"><span class="n" id="heat-lo">0</span> נמוך <i></i> גבוה <span class="n" id="heat-hi"></span></span>
+            </div>
         </div>
         <div style="overflow-x:auto" id="heat"></div>
     </div>
@@ -213,19 +252,28 @@
     <details class="card-x" {% if comp %}open{% endif %}>
         <summary><b>שיבוץ דחוס לפי תאריך החשמול המסתמן ({{ comp|length }}){% if result.dev_anchor %} · {{ result.dev_anchor }} לפי תוכנית הפיתוח (אין תאריך מסתמן){% endif %}</b></summary>
         <div class="sub my-2">⚠️ <b>שיבוץ מותאם לתאריך החשמול המסתמן — לא תחזית הנדסית.</b> המשכים שנותרו לפי הנחות היסוד ארוכים מהזמן עד תאריך החשמול, ולכן כל השלבים נדחסו באותו יחס: מהיום, לפי הסדר, והשלב האחרון מסתיים בתאריך החשמול. לחיצה על שורה פותחת את השלבים — משך מקורי, משך אחרי דחיסה ותאריכים.</div>
-        <table class="t"><tr><th>פרויקט</th><th>שלב</th><th>עוגן</th><th>תאריך חשמול מסתמן</th><th>חודשים עד העוגן</th><th>נדרש לפי ההנחות</th><th>יחס דחיסה</th></tr>
+        {% set maxneed = (comp|map(attribute='needed_days')|max) if comp else 1 %}
+        <div class="hint mb-1">פס פער: <span style="color:#7fb6f5">כחול</span> = הזמן שנותר עד העוגן · <span style="color:#ff8a8d">אדום</span> = מה שנדרש לפי ההנחות. יחס דחיפות = נותר ÷ נדרש; מתחת ל-{{ display.ratio_cut }} — תאריך לא ריאלי. לחיצה על כותרת ממיינת.</div>
+        <div style="overflow-x:auto"><table class="t ld-cards" id="c-table"><tr><th class="srt" data-sort="name">פרויקט</th><th class="ld-hide-sm">שלב</th><th class="ld-hide-sm">עוגן</th>
+            <th class="srt ld-hide-sm" data-sort="target">תאריך חשמול מסתמן</th><th class="srt" data-sort="avail">חודשים עד העוגן</th>
+            <th class="srt" data-sort="need">פער (נותר / נדרש)</th><th class="srt asc" data-sort="ratio">יחס דחיפות</th></tr>
             {% for c in comp %}
-            <tr class="c-row" data-i="{{ loop.index0 }}" style="cursor:pointer"><td><a href="/dashboard/projects/p/{{ c.identifier }}">{{ c.name }}</a></td><td>{{ c.stage }}</td>
-                <td>{{ 'תוכנית פיתוח' if c.anchor == 'dev' else 'תאריך חשמול מסתמן' }}</td><td class="n">{{ c.target|il_date }}</td>
-                <td class="n">{{ (c.available_days / 30.44)|round(1) }}</td><td class="n">{{ (c.needed_days / 30.44)|round(1) }}</td>
-                <td class="n" style="color:{{ '#ff8a8d' if c.ratio < 0.5 else ('#f0c35a' if c.ratio < 0.8 else 'inherit') }}">{{ c.ratio }}</td></tr>
+            {% set avail = (c.available_days / 30.44)|round(1) %}{% set need = (c.needed_days / 30.44)|round(1) %}
+            <tr class="c-row" data-i="{{ loop.index0 }}" style="cursor:pointer" data-name="{{ c.name }}" data-target="{{ c.target or '' }}"
+                data-avail="{{ c.available_days }}" data-need="{{ c.needed_days }}" data-ratio="{{ c.ratio }}">
+                <td data-l="פרויקט"><a href="/dashboard/projects/p/{{ c.identifier }}">{{ c.name }}</a></td><td class="ld-hide-sm">{{ c.stage }}</td>
+                <td class="ld-hide-sm">{{ 'תוכנית פיתוח' if c.anchor == 'dev' else 'תאריך חשמול מסתמן' }}</td><td class="n ld-hide-sm">{{ c.target|il_date }}</td>
+                <td class="n" data-l="חודשים עד העוגן">{{ avail }}</td>
+                <td data-l="פער"><div class="gap" title="נותרו {{ avail }} ח׳ · נדרשים {{ need }} ח׳"><i class="need" style="width:{{ (100 * c.needed_days / maxneed)|round(1) }}%"></i><i class="have" style="width:{{ (100 * c.available_days / maxneed)|round(1) }}%"></i></div>
+                    <span class="hint n">{{ avail }} / {{ need }}</span></td>
+                <td data-l="יחס דחיפות"><span class="rb {{ 'bad' if c.ratio < display.ratio_cut else ('warn' if c.ratio < 0.5 else ('mid' if c.ratio < 0.8 else 'ok')) }}">{{ c.ratio }}</span></td></tr>
             <tr class="c-det" data-i="{{ loop.index0 }}" hidden><td colspan="7">
                 <table class="t" style="margin:.2rem 0 .5rem"><tr><th>שלב</th><th>משך מקורי (ח׳)</th><th>אחרי דחיסה (ח׳)</th><th>התחלה</th><th>סיום</th></tr>
                     {% for x in c.stages %}<tr><td>{{ x.stage }}</td><td class="n">{{ (x.orig_days / 30.44)|round(1) }}</td><td class="n">{{ (x.days / 30.44)|round(1) }}</td>
                         <td class="n">{{ x.start|il_date }}</td><td class="n">{{ x.end|il_date }}</td></tr>{% endfor %}
                 </table></td></tr>
             {% endfor %}
-        </table>
+        </table></div>
     </details>
 
     <details class="card-x" {% if result.unplaced %}open{% endif %}>
@@ -249,8 +297,10 @@
     const FCM = {{ fc_months|tojson }}, TYPE_LABEL = {{ type_labels|tojson }};
     const TARGETS = {{ result.targets|tojson }}, RES = {{ resources|tojson }}, SAVED = {{ saved|tojson }};
     const INFO = { placed: {{ result.placed }}, total: {{ total }}, defaulted: {{ result.defaulted }}, late: {{ result.compressed|length }}, unplaced: {{ result.unplaced|length }} };
+    const DISP = {{ display|tojson }}, UNPLACED = {{ result.unplaced|tojson }}, REASONS = {{ reasons|tojson }};
     const URL = "/dashboard/projects/load/scenario";
-    const MOTION = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const MOTION = window.LDUI ? LDUI.motion() : !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const BY_ID = {}; DISP.rows.forEach(function (r) { BY_ID[r.id] = r; });
     const NS = "http://www.w3.org/2000/svg";
     const css = function (v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); };
     // categorical in fixed order; colour follows the entity, never its rank
@@ -261,7 +311,8 @@
                     stage: "פרויקטים בכל שלב.", resource: "כמה מכל משאב נדרש בכל חודש — אחוז משרה מוצג כאנשים במשרה מלאה (250% = 2.5).",
                     resource_fc: "אותם משאבים, מוכפלים ביחס הדחיסה של כל פרויקט שנדחס לפי תאריך החשמול (אותה עבודה בפחות זמן), עד פי 2 לכל היותר. ההשוואה ל\"משאבים\" היא המחיר של עמידה בתאריך החשמול." };
     const reportIdx = Math.max(0, MONTHS.findIndex(function (m) { return m.slice(0, 7) === AS_OF.slice(0, 7); }));
-    let view = "sector", scen = null, scenTargets = null, changes = [], lastDiff = null, cards = [];
+    let view = "sector", scen = null, scenTargets = null, changes = [], lastDiff = null, cards = [], scaleMode = "shared", sharedMax = 1;
+    let fcMode = "both", fcFirst = true, heatFirst = true;
     function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
     function h(tag, cls, text, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; }
     function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
@@ -317,7 +368,11 @@
         const box = document.getElementById("multi"); clear(box); cards = [];
         document.getElementById("view-hint").textContent = HINTS[view];
         const ks = keys();
+        document.getElementById("people-note").hidden = view.indexOf("resource") === 0;
         if (!ks.length) { h("div", "hint", view.indexOf("resource") === 0 ? "אין עדיין משאבים עם כמויות בהנחות היסוד." : "אין נתונים.", box); return; }
+        // ③ one scale for every card by default: 45 must look smaller than 85
+        sharedMax = 0;
+        ks.forEach(function (k) { ((BASE[view] || {})[k] || []).concat(scen ? (scen[view] || {})[k] || [] : []).forEach(function (v) { if (v > sharedMax) sharedMax = v; }); });
         ks.forEach(function (k, n) { drawCard(k, n, box, 150); });
     }
     // one series as a card; the enlarged view draws the same card, taller
@@ -345,6 +400,7 @@
             const W = svg.clientWidth || 300, pad = big ? { l: 40, r: 8, t: 14, b: 28 } : { l: 26, r: 4, t: 8, b: 18 }, fz = big ? 13 : 9;
             svg.setAttribute("viewBox", "0 0 " + W + " " + H);
             let max = 0; base.concat(sc || []).forEach(function (v) { if (v > max) max = v; });
+            if (scaleMode === "shared") max = sharedMax;
             max = Math.max(1, max) * 1.15;
             const g = geo(W, H, pad, max), defs = el("defs", {}, svg), uid = view + n + (big ? "z" : "");
             const gr = el("linearGradient", { id: "a" + uid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
@@ -356,6 +412,15 @@
                 const t = el("text", { x: pad.l - 4, y: g.y(max / 1.15 * f) + 3, fill: css("--text-3"), "font-size": fz, "text-anchor": "end" }, svg); t.textContent = r1(max / 1.15 * f);
             });
             yearMarks(MONTHS).forEach(function (k) { const t = el("text", { x: g.x(k.pos), y: H - (big ? 8 : 4), fill: css("--text-3"), "font-size": fz, "text-anchor": "middle" }, svg); t.textContent = k.year; });
+            // the partial horizon: past PARTIAL months the model has no new projects — the fall is not relief
+            const ph = reportIdx + DISP.partial;
+            if (ph < MONTHS.length - 1) {
+                const pat = el("pattern", { id: "ph" + uid, width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+                el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: css("--text-3"), "stroke-opacity": .35, "stroke-width": 2 }, pat);
+                el("rect", { x: g.x(MONTHS.length - 1), y: pad.t, width: g.x(ph) - g.x(MONTHS.length - 1), height: H - pad.t - pad.b, fill: "url(#ph" + uid + ")" }, svg);
+                el("line", { x1: g.x(ph), x2: g.x(ph), y1: pad.t, y2: H - pad.b, stroke: css("--text-3"), "stroke-dasharray": "3 3", "stroke-opacity": .6 }, svg);
+                const pt = el("text", { x: g.x(ph) - 4, y: pad.t + fz + 1, fill: css("--text-2"), "font-size": fz, "text-anchor": "start" }, svg); pt.textContent = "אופק חלקי";
+            }
             const layer = el("g", {}, svg), cp = reveal(svg, g, uid); if (cp) layer.setAttribute("clip-path", cp);
             el("path", { d: areaOf(base, g, 0, reportIdx), fill: "url(#a" + uid + ")" }, layer);
             el("path", { d: areaOf(base, g, reportIdx, MONTHS.length - 1), fill: "url(#m" + uid + ")" }, layer);
@@ -367,9 +432,20 @@
                 el("circle", { cx: g.x(reportIdx), cy: g.y(base[reportIdx]), r: 7, fill: col, opacity: .3, class: "pulse" }, svg);
                 el("circle", { cx: g.x(reportIdx), cy: g.y(base[reportIdx]), r: 3.5, fill: css("--bg-raise"), stroke: col, "stroke-width": 2 }, svg);
             }
+            if (pk) {        // the peak of the next 24 months: a pulsing dot with its label
+                const px = g.x(reportIdx + 1 + pi), py = g.y(pk);
+                el("circle", { cx: px, cy: py, r: 8, fill: "none", stroke: col, "stroke-width": 1.5, class: "pulse" }, svg);
+                el("circle", { cx: px, cy: py, r: 3.2, fill: col }, svg);
+                const pt = el("text", { x: px, y: Math.max(fz, py - 11), fill: css("--text-1"), "font-size": fz + 1, "font-weight": 600, "text-anchor": "middle" }, svg);
+                pt.textContent = "שיא " + r1(pk);
+            }
             const guide = el("line", { y1: pad.t, y2: H - pad.b, stroke: css("--text-2"), "stroke-opacity": 0 }, svg);
             const dot = el("circle", { r: 4, fill: col, stroke: css("--bg-raise"), "stroke-width": 2, opacity: 0 }, svg);
-            const hit = el("rect", { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: "transparent" }, svg);
+            const hit = el("rect", { x: pad.l, y: 0, width: W - pad.l - pad.r, height: H, fill: "transparent", style: "cursor:pointer" }, svg);
+            hit.addEventListener("click", function (ev) {
+                const b = svg.getBoundingClientRect(), px = (ev.clientX - b.left) * W / b.width;
+                monthPanel(k, Math.max(0, Math.min(MONTHS.length - 1, Math.round((W - pad.r - px) / (W - pad.l - pad.r) * (MONTHS.length - 1)))));
+            });
             hit.addEventListener("mousemove", function (ev) {
                 const b = svg.getBoundingClientRect(), px = (ev.clientX - b.left) * W / b.width;
                 setHover(Math.max(0, Math.min(MONTHS.length - 1, Math.round((W - pad.r - px) / (W - pad.l - pad.r) * (MONTHS.length - 1)))));
@@ -394,127 +470,148 @@
             if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 600, delay: i * 18, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
         });
     }
+    // ---- side panels: the full list behind a number (② every number is clickable)
+    const TYPE_ORDER = ["expansion", "new_build", "maintenance", "mobility", "energy_storage", "none"];
+    const TYPE_COLOR = { expansion: "--s1", new_build: "--s2", maintenance: "--s3", mobility: "--s4", energy_storage: "--s5", none: "--text-3" };
+    function prow(id, meta) { const r = BY_ID[id] || { name: id }; return { name: r.name, href: LDUI.projectHref(id), meta: meta === undefined ? r.stage : meta }; }
+    function byType(ids, meta) {
+        return TYPE_ORDER.map(function (t) {
+            return { label: TYPE_LABEL[t] || t, color: css(TYPE_COLOR[t]),
+                     rows: ids.filter(function (id) { return (BY_ID[id] || {}).type === t; }).map(function (id) { return prow(id, meta ? meta(id) : undefined); }) };
+        });
+    }
+    const SCEN_NOTE = "מוצג תרחיש — הרשימה היא של המצב הקיים, בלי התרחיש.";
+    function monthPanel(k, i) {
+        const mem = ((DISP.members[view] || {})[k] || {})[String(i)];
+        if (view.indexOf("resource") === 0) return;
+        if (i <= reportIdx) { LDUI.panel({ title: label(k) + " · " + fm(MONTHS[i]), note: "חודש בפועל — נספר מהדוחות השבועיים עצמם, לא מהמודל. הרשימה לפי חודש זמינה בחודשי המודל (אחרי חודש הדוח)." }); return; }
+        if (!mem) { LDUI.panel({ title: label(k) + " · " + fm(MONTHS[i]), note: i > reportIdx + 24 ? "רשימה זמינה ל-24 החודשים הראשונים של המודל." : undefined, groups: [] }); return; }
+        LDUI.panel({ title: label(k) + " · " + fm(MONTHS[i]) + " · " + mem.length + " פרויקטים", sub: "לפי המודל · ממוין לפי סוג", note: scen ? SCEN_NOTE : undefined, groups: byType(mem) });
+    }
+    function kpiPanel(key) {
+        const rows = DISP.rows;
+        if (key === "placed") {
+            const g = byType(rows.filter(function (r) { return r.placed; }).map(function (r) { return r.id; }));
+            g.push({ label: "לא נכללים בגרף", color: css("--bad"), rows: UNPLACED.map(function (u) { return { name: u.name, href: LDUI.projectHref(u.identifier), meta: REASONS[u.reason] || u.reason }; }) });
+            LDUI.panel({ title: "פרויקטים על הגרף · " + INFO.placed + " מתוך " + INFO.total, sub: "לפי סוג פרויקט", groups: g });
+        } else if (key === "energize") {
+            const g = [];
+            for (let i = reportIdx; i < reportIdx + 12 && i < MONTHS.length; i++) {
+                const ids = rows.filter(function (r) { return r.en_i === i; }).map(function (r) { return r.id; });
+                g.push({ label: fm(MONTHS[i]), rows: ids.map(function (id) { return prow(id, TYPE_LABEL[(BY_ID[id] || {}).type] || ""); }) });
+            }
+            LDUI.panel({ title: "⚡ חשמולים ב-12 החודשים הבאים", sub: "לפי חודש החשמול בגרף העומסים", note: scen ? SCEN_NOTE : undefined, groups: g });
+        } else if (key === "peak") {
+            const exe = (BASE.sector || {})["מגזר ביצוע"] || [], fut = exe.slice(reportIdx + 1, reportIdx + 25).map(function (v) { return v || 0; });
+            const pk = Math.max.apply(null, fut.concat([0])), pi = reportIdx + 1 + fut.indexOf(pk);
+            const view0 = view; view = "sector"; monthPanel("מגזר ביצוע", pi); view = view0;
+        } else if (key === "unreal") {
+            const g = [{ rows: DISP.unrealistic.map(function (id) { const r = BY_ID[id] || {}; return prow(id, "יחס " + r.ratio + " · " + LDUI.fd(r.fc)); }) }];
+            LDUI.panel({ title: "תאריך חשמול לא ריאלי · " + DISP.unrealistic.length, sub: "יחס דחיפות נמוך מ-" + DISP.ratio_cut + " · ממוין מהנמוך", groups: g,
+                         note: "יחס דחיפות = הזמן שנותר עד תאריך החשמול ÷ הזמן שהשלבים צריכים לפי הנחות היסוד. ההשוואה לפי משך מכויל — במסך «שני תרחישים»." });
+        }
+    }
     function kpis() {
         const box = document.getElementById("kpis"); clear(box);
         const tg = TARGETS.counts.slice(reportIdx, reportIdx + 12).map(function (v) { return v || 0; });
         const exe = (BASE.sector || {})["מגזר ביצוע"] || [], fut = exe.slice(reportIdx + 1, reportIdx + 25).map(function (v) { return v || 0; });
         const pk = Math.max.apply(null, fut.concat([0])), pi = fut.indexOf(pk);
         const items = [
-            { lab: "פרויקטים בגרף", val: INFO.placed, small: "מתוך " + INFO.total, foot: INFO.defaulted ? INFO.defaulted + " נשענים גם על ברירת מחדל" : "כל המשכים מאושרים", warn: INFO.defaulted, color: "--s1" },
-            { lab: "⚡ חשמולים ב-12 החודשים הבאים", val: tg.reduce(function (a, v) { return a + v; }, 0), foot: "לפי החודש", spark: tg, color: "--s3" },
-            { lab: "שיא עומס בביצוע", val: pk, small: pk ? "ב-" + fm(MONTHS[reportIdx + 1 + pi]) : "", foot: "פרויקטים במקביל, 24 החודשים הבאים", spark: fut, color: "--s2" },
-            { lab: "נדחסו לתאריך החשמול", val: INFO.late, foot: INFO.unplaced + " לא נכללים בגרף", color: "--s8" },
+            { key: "placed", lab: "פרויקטים על הגרף", val: INFO.placed, small: "/ " + INFO.total, foot: INFO.defaulted ? INFO.defaulted + " נשענים גם על ברירת מחדל" : "מכלל הפורטפוליו", warn: INFO.defaulted, color: "--s1" },
+            { key: "energize", lab: "⚡ חשמולים ב-12 החודשים הבאים", val: tg.reduce(function (a, v) { return a + v; }, 0), foot: "לפי תאריך מסתמן", spark: tg, color: "--s3" },
+            { key: "peak", lab: "שיא עומס בביצוע", val: pk, small: pk ? "ב-" + fm(MONTHS[reportIdx + 1 + pi]) : "", foot: "פרויקטים פעילים במקביל, 24 החודשים הבאים", spark: fut, color: "--s2" },
+            { key: "unreal", lab: "פרויקטים עם תאריך חשמול לא ריאלי", val: DISP.unrealistic.length, foot: "יחס דחיפות נמוך מ-" + DISP.ratio_cut + " · " + INFO.late + " נדחסו בסך הכול · " + INFO.unplaced + " לא בגרף", color: "--bad", alert: true },
         ];
         items.forEach(function (it, n) {
-            const k = h("div", "kpi", undefined, box); k.style.setProperty("--i", n);
+            const k = h("div", "kpi" + (it.alert ? " alert" : ""), undefined, box); k.style.setProperty("--i", n);
+            k.tabIndex = 0; k.setAttribute("role", "button"); k.setAttribute("aria-label", it.lab + " — פתיחת הרשימה");
             const glow = h("div", "glow", undefined, k); glow.style.background = css(it.color);
+            h("span", "go", "רשימה ←", k);
             h("div", "lab", it.lab, k);
             const v = h("div", "val n", "0", k); const num = h("span", "", "0", v); v.removeChild(v.firstChild); v.appendChild(num);
             if (it.small) h("small", "", it.small, v);
-            countUp(num, it.val);
+            LDUI.countUp(num, it.val);
             const f = h("div", "foot", undefined, k);
             if (it.warn) h("span", "badge-def", it.foot, f); else f.textContent = it.foot;
             if (it.spark) sparkBars(el("svg", {}, k), it.spark, css(it.color));
+            const go = function () { kpiPanel(it.key); };
+            k.addEventListener("click", go); k.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
         });
     }
-    // ---- energization columns
-    function drawTargets() {
-        const svg = document.getElementById("targets"); clear(svg);
-        const big = false;
-        const W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 210, pad = { l: 28, r: 6, t: 10, b: 26 };
-        svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-        const idx = []; for (let i = reportIdx; i < MONTHS.length; i++) idx.push(i);
-        const a = idx.map(function (i) { return TARGETS.counts[i] || 0; }), b = scenTargets ? idx.map(function (i) { return scenTargets.counts[i] || 0; }) : null;
-        const max = Math.max(1, Math.max.apply(null, a.concat(b || []))) * 1.15, bw = (W - pad.l - pad.r) / idx.length;
-        const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
-        [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.15 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = v; });
-        document.getElementById("t-sum").textContent = "סה״כ " + a.reduce(function (s, v) { return s + v; }, 0) + " חשמולים ב-" + idx.length + " חודשים" + (b ? " · בתרחיש " + b.reduce(function (s, v) { return s + v; }, 0) : "");
-        const tip = document.getElementById("tip");
-        // a year's label sits under the middle of its months, clear of the report label at the first bar
-        yearMarks(idx.map(function (mi) { return MONTHS[mi]; })).forEach(function (k) {
-            if (k.pos < 3) return;
-            const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year;
-        });
-        idx.forEach(function (mi, n) {
-            const x0 = W - pad.r - (n + 1) * bw;
-            const draw = function (v, off, w, fill) {
-                if (!v) return null;
-                const r = el("rect", { x: x0 + off, y: y(v), width: w, height: y(0) - y(v), rx: Math.min(4, w / 2), fill: fill }, svg);
-                if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 700, delay: n * 15, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
-                return r;
-            };
-            if (b) { draw(a[n], bw * .55, Math.max(1, bw * .4 - 1), css("--axis")); draw(b[n], bw * .12, Math.max(1, bw * .4 - 1), css("--s7")); }
-            else draw(a[n], bw * .15, Math.max(1, bw * .7), css("--s3"));
-            if (n === 0) { const t = el("text", { x: x0 + bw / 2, y: H - 8, fill: css("--cyan"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = "דוח " + fm(MONTHS[mi]); }
-            const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
-            hit.addEventListener("mousemove", function (ev) {
-                clear(tip); h("b", "", fm(MONTHS[mi]) + " · " + a[n] + " חשמולים" + (b ? " (בתרחיש " + b[n] + ")" : ""), tip);
-                (TARGETS.names[String(mi)] || []).slice(0, 6).forEach(function (s) { h("div", "hint", "• " + s, tip); });
-                const more = (TARGETS.names[String(mi)] || []).length - 6; if (more > 0) h("div", "hint", "ועוד " + more + "…", tip);
-                tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 290) + "px"; tip.style.top = (ev.clientY + 14) + "px";
-            });
-            hit.addEventListener("mouseleave", function () { tip.style.display = "none"; });
-            hit.addEventListener("click", function () {
-                const box = document.getElementById("t-list"); clear(box);
-                const names = ((b ? scenTargets : TARGETS).names[String(mi)] || []);
-                h("div", "hint mb-1", fm(MONTHS[mi]) + (b ? " · בתרחיש" : "") + " — " + names.length + " פרויקטים", box);
-                names.forEach(function (s) { h("span", "chip-n", s, box); });
-            });
-        });
-    }
-    // ---- FC dates by month, stacked by project type (parts of each month's whole)
-    const TYPE_ORDER = ["expansion", "new_build", "maintenance", "mobility", "energy_storage", "none"];
-    const TYPE_COLOR = { expansion: "--s1", new_build: "--s2", maintenance: "--s3", mobility: "--s4", energy_storage: "--s5", none: "--text-3" };
+    // ---- ④ forecast (bars, by type) vs target (line: the energizations in the load graph) — one chart, one scale
     function drawFc() {
         const svg = document.getElementById("fc-chart"); if (!svg || !FCM) return; clear(svg);
         const types = TYPE_ORDER.filter(function (t) { return FCM.by_type[t]; });
-        const big = false;
-        const n = FCM.months.length, W = svg.clientWidth || 900, H = big ? Math.round(innerHeight * .58) : 230, pad = { l: 28, r: 6, t: 10, b: 26 };
+        const n = FCM.months.length, W = svg.clientWidth || 900, H = 250, pad = { l: 28, r: 6, t: 16, b: 26 };
         svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+        const bars = fcMode !== "target", line = fcMode !== "fc";
         const tot = FCM.months.map(function (_, i) { return types.reduce(function (s, t) { return s + FCM.by_type[t][i]; }, 0); });
-        const max = Math.max(1, Math.max.apply(null, tot)) * 1.12, bw = (W - pad.l - pad.r) / n;
+        const tgt = FCM.months.map(function (_, i) { return TARGETS.counts[reportIdx + i] || 0; });
+        const stg = scenTargets ? FCM.months.map(function (_, i) { return scenTargets.counts[reportIdx + i] || 0; }) : null;
+        const max = Math.max(1, Math.max.apply(null, (bars ? tot : []).concat(line ? tgt.concat(stg || []) : [0]))) * 1.12, bw = (W - pad.l - pad.r) / n;
         const y = function (v) { return pad.t + (H - pad.t - pad.b) * (1 - v / max); };
-        [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.12 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 9, "text-anchor": "end" }, svg); t.textContent = v; });
-        const sum = tot.reduce(function (s, v) { return s + v; }, 0);
-        document.getElementById("fc-sum").textContent = sum + " תאריכים ב-" + n + " חודשים" + (FCM.past ? " · " + FCM.past + " כבר עברו" : "") + (FCM.beyond ? " · " + FCM.beyond + " אחרי" : "") + (FCM.none ? " · " + FCM.none + " בלי תאריך חשמול מסתמן" : "");
+        const cx = function (i) { return W - pad.r - (i + .5) * bw; };
+        [0, .5, 1].forEach(function (f) { const v = Math.round(max / 1.12 * f); el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: css("--grid") }, svg); const t = el("text", { x: pad.l - 4, y: y(v) + 3, fill: css("--text-3"), "font-size": 10, "text-anchor": "end" }, svg); t.textContent = v; });
+        const sum = tot.reduce(function (s, v) { return s + v; }, 0), sumT = tgt.reduce(function (s, v) { return s + v; }, 0);
+        document.getElementById("fc-sum").textContent = "מסתמן: " + sum + " · יעד: " + sumT + (stg ? " (בתרחיש " + stg.reduce(function (s, v) { return s + v; }, 0) + ")" : "") + " ב-" + n + " חודשים" + (FCM.past ? " · " + FCM.past + " כבר עברו" : "") + (FCM.beyond ? " · " + FCM.beyond + " אחרי" : "") + (FCM.none ? " · " + FCM.none + " בלי תאריך מסתמן" : "");
         const leg = document.getElementById("fc-legend"); clear(leg);
-        types.forEach(function (t) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.background = css(TYPE_COLOR[t]); s.appendChild(document.createTextNode(TYPE_LABEL[t] || t)); });
-        yearMarks(FCM.months).forEach(function (k) { const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 9, "text-anchor": "middle" }, svg); t.textContent = k.year; });
-        const tip = document.getElementById("tip");
-        FCM.months.forEach(function (m, i) {
+        if (bars) types.forEach(function (t) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.background = css(TYPE_COLOR[t]); s.appendChild(document.createTextNode(TYPE_LABEL[t] || t)); });
+        if (line) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.cssText = "height:3px;width:16px;background:" + css("--warn"); s.appendChild(document.createTextNode("יעד — חשמולים בגרף העומסים")); }
+        if (line && stg) { const s = h("span", "", undefined, leg); const i = h("i", "", undefined, s); i.style.cssText = "height:3px;width:16px;background:" + css("--s7"); s.appendChild(document.createTextNode("יעד בתרחיש")); }
+        yearMarks(FCM.months).forEach(function (k) { const t = el("text", { x: W - pad.r - (k.pos + .5) * bw, y: H - 8, fill: css("--text-3"), "font-size": 10, "text-anchor": "middle" }, svg); t.textContent = k.year; });
+        const anim = MOTION && fcFirst; fcFirst = false;
+        if (bars) FCM.months.forEach(function (m, i) {
             const x0 = W - pad.r - (i + 1) * bw, w = Math.max(1, bw * .72), off = bw * .14;
             let acc = 0;
             types.forEach(function (t) {
                 const v = FCM.by_type[t][i]; if (!v) return;
                 const top = acc + v === tot[i];
                 const r = el("rect", { x: x0 + off, y: y(acc + v), width: w, height: Math.max(0, y(acc) - y(acc + v) - (acc ? 2 : 0)), rx: top ? Math.min(4, w / 2) : 0, fill: css(TYPE_COLOR[t]),
-                    "class": "fc-seg fc-m" + i, style: "filter: drop-shadow(0 0 6px " + css(TYPE_COLOR[t]) + "88)" }, svg);
-                // the months rise as a wave, the near future first, with a small overshoot
-                if (MOTION) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)", opacity: 0 }, { transform: "scaleY(1.06)", opacity: 1, offset: .75 }, { transform: "scaleY(1)" }], { duration: 900, delay: 120 + i * 22 + acc * 8, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }); }
+                    "class": "fc-seg fc-m" + i }, svg);
+                // the months rise one after another, the near future first
+                if (anim) { r.style.transformOrigin = "bottom"; r.style.transformBox = "fill-box"; r.animate([{ transform: "scaleY(0)", opacity: 0 }, { transform: "scaleY(1)", opacity: 1 }], { duration: 700, delay: Math.min(1200, 80 + i * 25), easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
                 acc += v;
             });
+        });
+        const drawLine = function (vals, stroke, dash, delay) {
+            const defs = svg.querySelector("defs") || el("defs", {}, svg), id = "fcl" + stroke.replace(/[^a-z0-9]/gi, "");
+            const cp = el("clipPath", { id: id }, defs), cr = el("rect", { x: 0, y: 0, width: W, height: H }, cp);
+            const gl = el("g", { "clip-path": "url(#" + id + ")" }, svg);
+            const d = vals.map(function (v, i) { return (i ? "L" : "M") + cx(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
+            const p = el("path", { d: d, class: "fc-line" }, gl); p.style.stroke = stroke; if (dash) p.setAttribute("stroke-dasharray", dash);
+            vals.forEach(function (v, i) { if (v) el("circle", { cx: cx(i), cy: y(v), r: 2.6, fill: stroke }, gl); });
+            // the line follows the bars, drawn from the start of time (right) — a transform on its clip
+            if (anim) { cr.style.transformOrigin = "100% 0"; cr.style.transformBox = "fill-box"; cr.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 900, delay: delay, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); }
+        };
+        if (line) { drawLine(tgt, css("--warn"), "", bars ? 600 : 0); if (stg) drawLine(stg, css("--s7"), "6 4", bars ? 700 : 100); }
+        const tip = document.getElementById("tip");
+        FCM.months.forEach(function (m, i) {
+            const x0 = W - pad.r - (i + 1) * bw;
             const hit = el("rect", { x: x0, y: pad.t, width: bw, height: H - pad.t - pad.b, fill: "transparent", style: "cursor:pointer" }, svg);
+            // ⑤ a short hint: month, totals and the split by type — the names live in the side panel
             hit.addEventListener("mousemove", function (ev) {
-                clear(tip); h("b", "", fm(m) + " · " + tot[i] + " פרויקטים", tip);
-                types.forEach(function (t) { if (FCM.by_type[t][i]) h("div", "hint", (TYPE_LABEL[t] || t) + ": " + FCM.by_type[t][i], tip); });
-                (FCM.names[String(i)] || []).slice(0, 5).forEach(function (s) { h("div", "hint", "• " + s, tip); });
-                const more = (FCM.names[String(i)] || []).length - 5; if (more > 0) h("div", "hint", "ועוד " + more + "…", tip);
+                clear(tip); h("b", "", fm(m) + " · " + tot[i] + " מסתמנים · " + tgt[i] + " ביעד" + (stg ? " (בתרחיש " + stg[i] + ")" : ""), tip);
+                const rt = h("div", "row-t", undefined, tip);
+                types.forEach(function (t) { if (FCM.by_type[t][i]) h("span", "", (TYPE_LABEL[t] || t) + " " + FCM.by_type[t][i], rt); });
+                h("div", "go", "לחיצה — כל הפרויקטים ←", tip);
                 tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 290) + "px"; tip.style.top = (ev.clientY + 14) + "px";
             });
             hit.addEventListener("mouseenter", function () { svg.classList.add("fc-hov"); svg.querySelectorAll(".fc-m" + i).forEach(function (q) { q.classList.add("on"); }); });
             hit.addEventListener("mouseleave", function () { tip.style.display = "none"; svg.classList.remove("fc-hov"); svg.querySelectorAll(".fc-m" + i).forEach(function (q) { q.classList.remove("on"); }); });
             hit.addEventListener("click", function () {
-                const box = document.getElementById("fc-list"); clear(box);
-                const names = FCM.names[String(i)] || [];
-                h("div", "hint mb-1", fm(m) + " — " + names.length + " פרויקטים", box);
-                names.forEach(function (s) { h("span", "chip-n", s, box); });
+                tip.style.display = "none";
+                const fcIds = DISP.rows.filter(function (r) { return r.fc_i === i; }).map(function (r) { return r.id; });
+                const enIds = DISP.rows.filter(function (r) { return r.en_i === reportIdx + i; }).map(function (r) { return r.id; });
+                const g = byType(fcIds, function (id) { return LDUI.fd((BY_ID[id] || {}).fc); });
+                g.push({ label: "יעד — חשמולים בגרף העומסים בחודש הזה", color: css("--warn"), rows: enIds.map(function (id) { return prow(id); }) });
+                LDUI.panel({ title: fm(m) + " · " + tot[i] + " מסתמנים · " + tgt[i] + " ביעד", sub: "מסתמן — מקובץ לפי סוג; כל שורה מובילה לכרטיס הפרויקט", note: scen ? SCEN_NOTE : undefined, groups: g });
             });
         });
     }
-    // ---- heat map: one hue, one scale for every row
-    const RAMP = [[14, 61, 126], [27, 100, 190], [51, 140, 237], [132, 185, 243], [204, 227, 253]];
+    // ---- ⑥ heat map: dark blue → green → yellow → red, one scale for every row
+    const RAMP = [[23, 52, 110], [22, 120, 159], [38, 166, 91], [190, 200, 60], [245, 166, 35], [226, 62, 62]];
     function ramp(t) { t = Math.max(0, Math.min(1, t)) * (RAMP.length - 1); const i = Math.floor(t), f = t - i, a = RAMP[i], b = RAMP[Math.min(i + 1, RAMP.length - 1)];
-        return "rgb(" + a.map(function (c, k) { return Math.round(c + (b[k] - c) * f); }).join(",") + ")"; }
+        return a.map(function (c, k) { return Math.round(c + (b[k] - c) * f); }); }
     function drawHeat() {
         const box = document.getElementById("heat"); clear(box);
         const data = scen ? Object.assign({}, BASE[view] || {}, scen[view] || {}) : (BASE[view] || {});
@@ -522,21 +619,70 @@
         if (!ks.length) { h("div", "hint", "אין נתונים בתצוגה הזו.", box); return; }
         const cols = []; for (let i = reportIdx; i < Math.min(MONTHS.length, reportIdx + 24); i++) cols.push(i);
         let peak = 1; ks.forEach(function (k) { cols.forEach(function (i) { if ((data[k][i] || 0) > peak) peak = data[k][i]; }); });
+        document.getElementById("heat-hi").textContent = r1(peak);
         const tbl = h("table", "heat", undefined, box), head = h("tr", "", undefined, tbl);
-        h("th", "row", scen ? "בתרחיש" : "", head); cols.forEach(function (i) { h("th", "", fm(MONTHS[i]), head); });
-        let c = 0;
-        ks.forEach(function (k) {
+        h("th", "row", scen ? "בתרחיש" : "", head); cols.forEach(function (i, c) { const th = h("th", "", fm(MONTHS[i]), head); th.dataset.c = c; });
+        const wave = MOTION && heatFirst; heatFirst = false;
+        const clickable = view === "sector" || view === "stage";
+        ks.forEach(function (k, r) {
             const tr = h("tr", "", undefined, tbl), th = h("th", "row", label(k), tr);
             if (view === "sector") th.style.borderInlineStart = "3px solid " + colorOf(k);
-            cols.forEach(function (i) {
+            cols.forEach(function (i, c) {
                 const v = data[k][i] || 0, td = h("td", v ? "n" : "zero", v ? String(r1(v)) : "·", tr);
-                if (v) { const t = v / peak; td.style.background = ramp(.15 + .85 * t); td.style.color = t > .55 ? "#0b1320" : "#e2e8f0"; }
+                td.dataset.r = r; td.dataset.c = c;
+                if (v) { const rgb = ramp(v / peak), lum = (.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]) / 255;
+                         td.style.background = "rgb(" + rgb.join(",") + ")"; td.style.color = lum > .55 ? "#0b1320" : "#f1f5f9"; }
                 if (i === reportIdx) td.classList.add("now");
-                td.style.setProperty("--i", c++); td.title = label(k) + " · " + fm(MONTHS[i]) + ": " + r1(v);
+                // the cells colour in a diagonal wave — first entry only, ≤ 1.2s in total
+                if (wave) { td.classList.add("wave"); td.style.animationDelay = Math.min(1200, (r + c) * 30) + "ms"; }
+                td.title = label(k) + " · " + fm(MONTHS[i]) + ": " + r1(v) + (i <= reportIdx ? " · בפועל" : "");
+                if (clickable && i > reportIdx && v) { td.classList.add("pick"); td.addEventListener("click", function () { monthPanel(k, i); }); }
             });
         });
+        // cross-highlight: the cell's row and column
+        tbl.addEventListener("mouseover", function (e) {
+            const td = e.target.closest("td"); if (!td) return;
+            tbl.classList.add("hx");
+            tbl.querySelectorAll(".x, .cur").forEach(function (q) { q.classList.remove("x"); q.classList.remove("cur"); });
+            tbl.querySelectorAll('td[data-r="' + td.dataset.r + '"], td[data-c="' + td.dataset.c + '"], th[data-c="' + td.dataset.c + '"]').forEach(function (q) { q.classList.add("x"); });
+            td.classList.add("cur");
+        });
+        tbl.addEventListener("mouseleave", function () { tbl.classList.remove("hx"); });
     }
-    function redraw() { drawMulti(); drawFc(); drawTargets(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
+    function redraw() { drawMulti(); drawFc(); drawHeat(); renderDiff(); document.getElementById("scen-on").classList.toggle("show", !!scen); }
+    function seg(id, attr, fn) {
+        document.querySelectorAll("#" + id + " button").forEach(function (b) {
+            b.addEventListener("click", function () { if (b.disabled) return; document.querySelectorAll("#" + id + " button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); fn(b.dataset[attr]); });
+        });
+    }
+    seg("scale", "scale", function (v) { scaleMode = v; drawMulti(); });
+    seg("fc-mode", "m", function (v) { fcMode = v; drawFc(); });
+    // ⑦ the compression table sorts by a header click; rows glide to their new place
+    (function () {
+        const tbl = document.getElementById("c-table"); if (!tbl) return;
+        const num = { avail: 1, need: 1, ratio: 1 };
+        tbl.querySelectorAll("th.srt").forEach(function (th) {
+            th.addEventListener("click", function () {
+                const key = th.dataset.sort, asc = !th.classList.contains("asc");
+                tbl.querySelectorAll("th.srt").forEach(function (x) { x.classList.remove("asc"); x.classList.remove("desc"); });
+                th.classList.add(asc ? "asc" : "desc");
+                const rows = Array.prototype.slice.call(tbl.querySelectorAll("tr.c-row")), parent = rows.length ? rows[0].parentNode : null;
+                if (!parent) return;
+                const before = new Map(rows.map(function (r) { return [r, r.getBoundingClientRect().top]; }));
+                rows.sort(function (a, b) {
+                    const x = a.dataset[key], y = b.dataset[key];
+                    const d = num[key] ? (+x) - (+y) : x.localeCompare(y, "he");
+                    return asc ? d : -d;
+                });
+                rows.forEach(function (r) { const det = tbl.querySelector('tr.c-det[data-i="' + r.dataset.i + '"]'); parent.appendChild(r); if (det) parent.appendChild(det); });
+                if (!MOTION || rows.length > 200) return;
+                rows.forEach(function (r) {
+                    const dy = before.get(r) - r.getBoundingClientRect().top;
+                    if (dy) r.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 800, easing: "cubic-bezier(.65,0,.35,1)" });
+                });
+            });
+        });
+    })();
     document.querySelectorAll("tr.c-row").forEach(function (r) {
         r.addEventListener("click", function (ev) { if (ev.target.tagName === "A") return;
             const d = document.querySelector('tr.c-det[data-i="' + r.dataset.i + '"]'); if (d) d.hidden = !d.hidden; });
@@ -544,7 +690,7 @@
     document.querySelectorAll("#views button").forEach(function (b) {
         b.addEventListener("click", function () { document.querySelectorAll("#views button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.view; drawMulti(); drawHeat(); renderDiff(); });
     });
-    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawFc(); drawTargets(); }, 180); });
+    let rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { drawMulti(); drawFc(); }, 180); });
     // ---- scenario builder
     const msg = document.getElementById("w-msg");
     function status(ok, text) { msg.textContent = text; msg.className = "st " + (ok ? "ok" : "err"); }

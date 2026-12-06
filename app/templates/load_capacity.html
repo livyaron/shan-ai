@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — מדי קיבולת</title>
+{% include "_load_new_css.html" %}
+<style>
+    .gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+    @media (max-width: 1100px) { .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .gauges { grid-template-columns: 1fr; } }
+    .g { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: .9rem 1rem; text-align: center; }
+    .g h2 { margin-bottom: .3rem; }
+    .g svg { width: 100%; max-width: 240px; height: auto; display: block; margin: 0 auto; overflow: visible; }
+    .g .needle { transform-origin: 100px 100px; transform-box: view-box; }
+    .g.none svg { opacity: .45; }
+    .g .big { font-size: 1.9rem; font-weight: 800; color: #fff; line-height: 1.1; }
+    .g .vals { display: flex; justify-content: center; gap: 1rem; color: var(--text-2); font-size: 13px; margin-top: .3rem; }
+    .g .vals b { display: block; color: var(--text-1); font-family: var(--mono); font-size: 1rem; }
+    .g .vals .on b { color: var(--cyan); }
+    .cov { margin-top: .5rem; font-size: 13px; color: var(--text-3); }
+</style>
+{% include "_load_ui.html" %}
+</head>
+<body>
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
+        <div>
+            <h1>🎛️ מדי קיבולת מגזריים</h1>
+            <div class="sub">נכון לדוח {{ as_of|il_date if as_of else '—' }} · מד לכל מגזר: העומס כאחוז מהקיבולת. הקיבולת נגזרת מטבלת המשאבים בהנחות היסוד — וכל עוד היא לא הושלמה, המדים מציגים «{{ cfg.NO_CAPACITY }}» ואת מספר הפרויקטים בלבד.</div>
+        </div>
+        <a href="/dashboard/projects/load" class="btn btn-outline-secondary btn-sm">→ לעומסים</a>
+    </div>
+    {% set ld_tab = 'capacity' %}{% include "_load_tabs.html" %}
+
+    {% if not sectors %}
+    <div class="empty">אין עדיין דוח שבועי טעון.</div>
+    {% else %}
+    {% if coverage %}
+    <div class="ld-note mb-3">עומס = מספר פרויקטים. כדי לראות אחוז מקיבולת, יש להשלים משאבים — {{ coverage.defined }} מתוך {{ coverage.total }} שלבים (סוג פרויקט × שלב) מוגדרים.
+        <a href="/dashboard/projects/load/assumptions">להשלמה בהנחות היסוד ←</a></div>
+    {% endif %}
+    <div class="ldt-seg mb-3" id="when" role="group" aria-label="מתי">
+        <button data-w="next" class="on">חודש הבא</button><button data-w="in6">בעוד 6 חודשים</button><button data-w="peak">בשיא</button>
+    </div>
+    <div class="gauges" id="gauges"></div>
+    {% endif %}
+</div>
+
+{% if sectors %}
+<script>
+(function () {
+    const S = {{ sectors|tojson }}, CAP = {{ cfg.SECTOR_CAPACITY|tojson }}, COV = {{ (coverage.by_sector if coverage else {})|tojson }}, NO_CAP = {{ cfg.NO_CAPACITY|tojson }};
+    const ORDER = ["מגזר תכנון", "מגזר פיקוח", "מגזר ביצוע", "ניהול פרויקטים"];
+    const MOTION = LDUI.motion(), h = LDUI.h, NS = "http://www.w3.org/2000/svg";
+    let when = "next";
+    const gauges = [];
+    function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+    const arc = function (a0, a1, r) {   // degrees, 180 = left, 0 = right
+        const p = function (a) { return [100 + r * Math.cos(Math.PI * a / 180), 100 - r * Math.sin(Math.PI * a / 180)]; };
+        const s = p(a0), e = p(a1); return "M" + s[0] + " " + s[1] + " A" + r + " " + r + " 0 0 1 " + e[0] + " " + e[1];
+    };
+    ORDER.filter(function (k) { return S[k]; }).forEach(function (k, i) {
+        const cap = CAP[k], g = h("div", "g" + (cap ? "" : " none"), undefined, document.getElementById("gauges")); g.style.setProperty("--i", i);
+        h("h2", "", k, g);
+        const svg = el("svg", { viewBox: "0 0 200 120", role: "img", "aria-label": k }, g);
+        // green → yellow → red bands: 0–80%, 80–100%, 100–120%
+        [[180, 60, "#53c556"], [60, 30, "#fbb315"], [30, 0, "#eb6263"]].forEach(function (b) { el("path", { d: arc(b[0], b[1], 80), fill: "none", stroke: b[2], "stroke-width": 14, "stroke-opacity": .8 }, svg); });
+        const needle = el("g", { class: "needle" }, svg);
+        el("line", { x1: 100, y1: 100, x2: 30, y2: 100, stroke: "#fff", "stroke-width": 3, "stroke-linecap": "round" }, needle);
+        el("circle", { cx: 100, cy: 100, r: 6, fill: "#fff" }, svg);
+        const big = h("div", "big n", "—", g);
+        const sub = h("div", "hint", "", g);
+        const vals = h("div", "vals", undefined, g), cells = {};
+        [["next", "חודש הבא"], ["in6", "בעוד 6"], ["peak", "בשיא"]].forEach(function (x) { const d = h("div", "", undefined, vals); cells[x[0]] = d; h("b", "", S[k][x[0]] === null ? "—" : String(S[k][x[0]]), d); d.appendChild(document.createTextNode(x[1])); });
+        const cov = COV[k]; if (cov) h("div", "cov", "משאבים: " + cov[0] + " מתוך " + cov[1] + " שלבים מוגדרים", g);
+        gauges.push({ k: k, cap: cap, needle: needle, big: big, sub: sub, cells: cells, angle: 0 });
+    });
+    // the needle moves on a spring (stiffness ~220, damping ~22); reduced motion = straight to the value
+    function spring(gg, to) {
+        if (!MOTION) { gg.angle = to; gg.needle.style.transform = "rotate(" + to + "deg)"; return; }
+        let x = gg.angle, v = 0, last = performance.now();
+        (function step(t) {
+            const dt = Math.min(.032, (t - last) / 1000); last = t;
+            v += (-220 * (x - to) - 22 * v) * dt; x += v * dt;
+            gg.needle.style.transform = "rotate(" + x + "deg)";
+            if (Math.abs(x - to) > .05 || Math.abs(v) > .05) requestAnimationFrame(step); else { gg.angle = to; gg.needle.style.transform = "rotate(" + to + "deg)"; }
+        })(last);
+    }
+    function show() {
+        gauges.forEach(function (gg) {
+            const v = S[gg.k][when];
+            Object.keys(gg.cells).forEach(function (c) { gg.cells[c].classList.toggle("on", c === when); });
+            if (!gg.cap) {
+                gg.big.textContent = NO_CAP; gg.big.style.fontSize = "1.05rem"; gg.big.style.color = "#f0c35a";
+                gg.sub.textContent = (v === null || v === undefined ? "—" : v) + " פרויקטים במקביל" + (when === "peak" && S[gg.k].peak_month ? " · " + LDUI.fm(S[gg.k].peak_month) : "");
+                spring(gg, 0); return;
+            }
+            const pct = Math.round(100 * (v || 0) / gg.cap);
+            while (gg.big.firstChild) gg.big.removeChild(gg.big.firstChild);
+            LDUI.countUp(h("span", "", "0", gg.big), pct); gg.big.appendChild(document.createTextNode("%"));
+            gg.sub.textContent = (v || 0) + " מתוך " + gg.cap + " פרויקטים";
+            spring(gg, 180 * Math.min(1.2, pct / 100) / 1.2);
+        });
+    }
+    document.querySelectorAll("#when button").forEach(function (b) {
+        b.addEventListener("click", function () { document.querySelectorAll("#when button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); when = b.dataset.w; show(); });
+    });
+    show();
+})();
+</script>
+{% endif %}
+{% include "_load_3d.html" %}
+</body>
+</html>

@@ -1,0 +1,159 @@
+{# Load screens' shared display layer (display recommendations 2026-12-04): readable
+   contrast and type, a side panel with the full list behind a number, a manual
+   reduced-motion switch, and a layout that folds 4 → 2 → 1 on iPad / phone.
+   Included at the end of <head> on every load screen. Decoration and layout only —
+   it never computes a number; DOM by createElement / textContent only. #}
+<style>
+    /* ① quiet background, readable text: ≥ 4.5:1 on #0f1826, ≥ 13px */
+    :root { --text-2: #a9b6c8; --text-3: #8b9bb2; --ld-spring: cubic-bezier(.34,1.56,.64,1); --ld-in: cubic-bezier(.2,.8,.2,1);
+            --ld-inout: cubic-bezier(.65,0,.35,1); }
+    .hint, .sub, .legend, .kpi .foot, .kpi .lab, .mc .meta, .mc .now span, .scale, .heat th, .sc .rl, .yr .lbl, .tip { font-size: max(13px, .8125rem); }
+    .heat td { font-size: 13px; }
+    .ld-hero { position: relative; isolation: isolate; }
+    .ld-hero::before { content: ""; position: absolute; z-index: -1; inset: -1.4rem -1rem auto auto; width: 520px; max-width: 80vw; height: 160px; border-radius: 50%;
+                       background: radial-gradient(closest-side, rgba(0,212,255,.16), transparent); pointer-events: none; opacity: .9; }
+    @media (prefers-reduced-motion: no-preference) {
+        html:not(.ld-rm) .ld-hero::before { animation: ld-breathe 6s ease-in-out infinite; }
+        html:not(.ld-rm) .ld-hero.ld-off::before { animation-play-state: paused; }
+    }
+    @keyframes ld-breathe { 50% { opacity: .45; transform: translateX(-30px) scale(1.08); } }
+    /* manual reduced motion — the final state at once, at most a 150ms fade */
+    html.ld-rm *, html.ld-rm *::before, html.ld-rm *::after { animation: none !important; transition-duration: .15s !important;
+        transition-property: opacity !important; scroll-behavior: auto !important; }
+    .ld-motion { background: none; border: 1px solid #1e3a5f; color: var(--text-2); border-radius: 999px; padding: .3rem .8rem; font-size: 13px; min-height: 36px; }
+    .ld-motion[aria-pressed="true"] { color: #04121c; background: #8b9cf4; border-color: #8b9cf4; font-weight: 600; }
+    /* placeholders and "pending" — visibly labelled, never mistaken for data */
+    .ld-pending { display: inline-block; border: 1px dashed #f0c35a; color: #f0c35a; border-radius: 999px; padding: .02rem .55rem; font-size: 12.5px; white-space: nowrap; }
+    .ld-note { border: 1px dashed #1e3a5f; border-radius: 12px; padding: .55rem .8rem; color: var(--text-2); font-size: 13px; background: rgba(11,19,32,.6); }
+    .ld-note a { color: #7dd3fc; }
+    /* ② the side panel: the full list behind a number */
+    .ldp-back { position: fixed; inset: 0; z-index: 3100; background: rgba(3,6,12,.55); opacity: 0; transition: opacity .25s ease-out; }
+    .ldp-back.on { opacity: 1; }
+    .ldp { position: fixed; z-index: 3200; top: 0; bottom: 0; inset-inline-end: 0; width: min(440px, 92vw); display: flex; flex-direction: column;
+           background: #0c1524; border-inline-start: 1px solid #1e3a5f; box-shadow: 0 0 60px -10px rgba(0,0,0,.9); color: #e2e8f0;
+           transform: translateX(-104%); transition: transform .38s var(--ld-spring); }
+    [dir="ltr"] .ldp { transform: translateX(104%); }
+    .ldp.on { transform: none; }
+    .ldp-h { display: flex; gap: .6rem; align-items: flex-start; padding: 1rem 1rem .6rem; border-bottom: 1px solid #1a2d47; }
+    .ldp-h h3 { font-size: 1.05rem; font-weight: 700; margin: 0; flex: 1; }
+    .ldp-h .hint { display: block; margin-top: .2rem; }
+    .ldp-x { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #1e3a5f; background: #0b1320; color: #e2e8f0; font-size: 18px; }
+    .ldp-b { overflow-y: auto; padding: .6rem 1rem 2rem; flex: 1; overscroll-behavior: contain; }
+    .ldp-g { margin: .7rem 0 .3rem; font-weight: 600; font-size: .9rem; display: flex; align-items: center; gap: .45rem; }
+    .ldp-g i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .ldp-g span { color: var(--text-3); font-weight: 400; }
+    .ldp a.ldp-r, .ldp div.ldp-r { display: flex; justify-content: space-between; gap: .6rem; min-height: 44px; align-items: center; padding: .35rem .5rem;
+           border-radius: 8px; color: #e2e8f0; text-decoration: none; border-bottom: 1px solid #13223a; transition: background .15s ease-out; }
+    .ldp a.ldp-r:hover, .ldp a.ldp-r:focus-visible { background: #13223a; }
+    .ldp-r small { color: var(--text-3); font-size: 13px; white-space: nowrap; }
+    body.ldp-open { overflow: hidden; }
+    @media (max-width: 640px) { .ldp { width: 100vw; border: 0; } }
+    /* ⑪ fold, don't shrink: 4 → 2 → 1, touch targets ≥ 44px */
+    @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .multi { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+    @media (max-width: 640px) {
+        .kpis, .multi, .grid { grid-template-columns: 1fr !important; }
+        .wrap { padding-inline: .7rem !important; }
+        h1 { font-size: 1.3rem !important; }
+        .ld-tabs { display: flex !important; overflow-x: auto; flex-wrap: nowrap; max-width: 100%; scrollbar-width: none; }
+        .ld-tabs a { white-space: nowrap; }
+        .ld-hide-sm { display: none !important; }
+        table.ld-cards, table.ld-cards tbody, table.ld-cards tr, table.ld-cards td { display: block; width: 100%; }
+        table.ld-cards tr:first-child { display: none; }
+        table.ld-cards tr { border: 1px solid #1a2d47; border-radius: 12px; margin-bottom: .6rem; padding: .4rem .6rem; }
+        table.ld-cards td { border: 0 !important; padding: .15rem 0 !important; }
+        table.ld-cards td[data-l]::before { content: attr(data-l) " · "; color: var(--text-3); font-size: 13px; }
+    }
+    @media (pointer: coarse) {
+        .seg button, .chips button, .ld-tabs a, .ldt-seg button, .tabs a, .btn-sm { min-height: 44px; }
+        .ld-tabs a { display: inline-flex; align-items: center; }
+    }
+</style>
+<script>
+(function () {
+    "use strict";
+    const KEY = "ld-reduced";
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let manual = false;
+    try { manual = localStorage.getItem(KEY) === "1"; } catch (e) { /* private mode */ }
+    const reduced = function () { return mq.matches || manual; };
+    if (reduced()) document.documentElement.classList.add("ld-rm");
+    function h(tag, cls, text, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+    function fm(m) { return m ? m.slice(5, 7) + "/" + m.slice(2, 4) : "—"; }
+    function fd(d) { return d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "—"; }
+    // numbers count up (easeOutExpo, ~1.1s); reduced motion = the final value at once
+    function countUp(node, to, dec, from) {
+        const fmt = function (v) { return dec ? (Math.round(v * 10) / 10).toString() : String(Math.round(v)); };
+        if (reduced() || to === null || to === undefined || isNaN(to)) { node.textContent = (to === null || to === undefined) ? "—" : fmt(to); return; }
+        const a = from || 0, t0 = performance.now(), dur = 1100;
+        (function step(t) { const p = Math.min(1, (t - t0) / dur), e = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
+            node.textContent = fmt(a + (to - a) * e); if (p < 1) requestAnimationFrame(step); })(t0);
+    }
+    // ---- side panel
+    let panel = null, back = null, last = null;
+    function closePanel() {
+        if (!panel) return;
+        const p = panel, b = back; panel = null; back = null;
+        p.classList.remove("on"); b.classList.remove("on"); document.body.classList.remove("ldp-open");
+        document.removeEventListener("keydown", onKey);
+        setTimeout(function () { p.remove(); b.remove(); }, reduced() ? 0 : 400);
+        if (last && last.focus) last.focus();
+    }
+    function onKey(e) { if (e.key === "Escape") closePanel(); }
+    /* opts: {title, sub, note, groups: [{label, color, rows: [{name, href, meta}]}]} */
+    function openPanel(opts) {
+        if (panel) { panel.remove(); back.remove(); document.removeEventListener("keydown", onKey); }
+        last = document.activeElement;
+        back = h("div", "ldp-back", undefined, document.body);
+        panel = h("aside", "ldp", undefined, document.body);
+        panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); panel.setAttribute("aria-label", opts.title || "פירוט");
+        const hd = h("div", "ldp-h", undefined, panel), tt = h("div", "", undefined, hd);
+        h("h3", "", opts.title || "", tt); if (opts.sub) h("span", "hint", opts.sub, tt);
+        const x = h("button", "ldp-x", "✕", hd); x.type = "button"; x.setAttribute("aria-label", "סגירה");
+        const body = h("div", "ldp-b", undefined, panel);
+        if (opts.note) h("div", "ld-note mb-2", opts.note, body);
+        let total = 0;
+        (opts.groups || []).forEach(function (g) {
+            if (!g.rows || !g.rows.length) return;
+            total += g.rows.length;
+            if (g.label) { const gh = h("div", "ldp-g", undefined, body); if (g.color) { const i = h("i", "", undefined, gh); i.style.background = g.color; }
+                gh.appendChild(document.createTextNode(g.label + " ")); h("span", "", "(" + g.rows.length + ")", gh); }
+            g.rows.forEach(function (r) {
+                const row = h(r.href ? "a" : "div", "ldp-r", undefined, body);
+                if (r.href) row.href = r.href;
+                h("span", "", r.name, row); if (r.meta) h("small", "", r.meta, row);
+                if (r.onclick) { row.style.cursor = "pointer"; row.addEventListener("click", r.onclick); }
+            });
+        });
+        if (!total && !opts.custom) h("div", "hint", "אין פרויקטים מאחורי המספר הזה.", body);
+        if (opts.custom) opts.custom(body);
+        back.addEventListener("click", closePanel); x.addEventListener("click", closePanel);
+        document.addEventListener("keydown", onKey); document.body.classList.add("ldp-open");
+        requestAnimationFrame(function () { requestAnimationFrame(function () { if (panel) { panel.classList.add("on"); back.classList.add("on"); } }); });
+        x.focus({ preventScroll: true });
+        return body;
+    }
+    function projectHref(id) { return "/dashboard/projects/p/" + encodeURIComponent(id); }
+    // ---- the manual reduced-motion switch, in the load tabs
+    function motionSwitch() {
+        const nav = document.querySelector(".ld-tabs"); if (!nav || nav.querySelector(".ld-motion")) return;
+        const b = h("button", "ld-motion", "הפחתת תנועה"); b.type = "button";
+        nav.insertAdjacentElement("afterend", b);
+        b.setAttribute("aria-pressed", reduced() ? "true" : "false");
+        if (mq.matches) { b.disabled = true; b.title = "מופעל בהגדרות המכשיר"; }
+        b.addEventListener("click", function () { manual = !manual; try { localStorage.setItem(KEY, manual ? "1" : "0"); } catch (e) { /* ignore */ } location.reload(); });
+    }
+    // ---- the header glow stops once the header leaves the screen
+    function hero() {
+        const el = document.querySelector(".ld-hero"); if (!el || !("IntersectionObserver" in window)) return;
+        new IntersectionObserver(function (es) { es.forEach(function (e) { el.classList.toggle("ld-off", !e.isIntersecting); }); }).observe(el);
+    }
+    // entrance animations run on the first entry only, never on a data redraw
+    function settle() { setTimeout(function () { document.body.dataset.entrance = "off"; document.body.classList.add("ld-settled"); }, 1600); }
+    document.addEventListener("DOMContentLoaded", function () { motionSwitch(); hero(); settle(); });
+    window.LDUI = { motion: function () { return !reduced(); }, reduced: reduced, panel: openPanel, closePanel: closePanel,
+                    countUp: countUp, h: h, fm: fm, fd: fd, projectHref: projectHref };
+})();
+</script>
+<style>
+    body.ld-settled .kpi, body.ld-settled .mc, body.ld-settled .sc, body.ld-settled .heat td, body.ld-settled .bars i { animation: none !important; }
+</style>

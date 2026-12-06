@@ -661,8 +661,18 @@ async def load_page(
     from app.services import load_assumptions as la
     from app.services import lessons_project_link as lpl
     from app.services import load_engine as le
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
     base = await le.snapshot(session)
     result = le.run(base) if base["as_of"] else None
+    display = None
+    if result:
+        # display only (load_display): who is behind each number, the unrealistic cut, the partial horizon
+        display = {"rows": ld.project_rows(base, result), "kpis": ld.kpis(base, result),
+                   "members": ld.members(ld.windows(result), base["months"], base["as_of"]),
+                   "unrealistic": [c["identifier"] for c in ld.unrealistic(result)],
+                   "ratio_cut": ldc.UNREALISTIC_RATIO, "partial": ldc.PARTIAL_HORIZON_MONTHS,
+                   "coverage": ld.resource_coverage(base)}
     saved = (await session.execute(select(LoadScenario).order_by(LoadScenario.created_at.desc()).limit(30))).scalars().all()
     return templates.TemplateResponse("load_page.html", {
         "request": request, "current_user": current_user, "as_of": base["as_of"], "result": result,
@@ -676,7 +686,7 @@ async def load_page(
                                           "changes": s.changes, "by": s.created_by} for s in saved],
         "types": la.TYPES, "total": len(base["projects"]),
         "fc_months": le.fc_by_month(base["projects"], base["as_of"]) if base["as_of"] else None,
-        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"},
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"}, "display": display,
     })
 
 
@@ -768,14 +778,129 @@ async def load_assumptions_page(
     live, _, _ = le.current_projects(data["frames"], classes)
     params = le.engine_params(la.overrun_evidence(data["frames"], classes, data["manual"], comp),
                               live, data["manual"], comp)
+    from app.services import load_display as ld
+    ranges = ld.duration_ranges(data["frames"], classes)
+    rows = la.table(ptype, station, data["manual"], comp, data["requirements"])
+    for r in rows:      # display only: min–max of the completed runs behind each duration
+        r["range"] = ld.range_for(ranges, ptype, station, r["stage"], r["source"])
     return templates.TemplateResponse("load_assumptions.html", {
         "engine_params": params,
         "request": request, "current_user": current_user, "ptype": ptype, "station": station,
         "types": la.TYPES, "stations": la.STATIONS, "kinds": la.KINDS, "sources": la.SOURCES,
-        "rows": la.table(ptype, station, data["manual"], comp, data["requirements"]),
+        "rows": rows,
         "resources": [r for r in data["resources"] if r.is_active], "min_n": la.MIN_N,
         "coverage": la.coverage(data["manual"], comp),
         "percent_unit": la.PERCENT_UNIT, "default_percent": la.DEFAULT_PERCENT,
+    })
+
+
+async def _load_view(session: AsyncSession) -> tuple[dict, dict | None]:
+    """The engine's baseline for the read-only load screens (load_display)."""
+    from app.services import load_engine as le
+    base = await le.snapshot(session)
+    return base, (le.run(base) if base["as_of"] else None)
+
+
+@router.get("/load/compare", response_class=HTMLResponse)
+async def load_compare_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin, read-only: A by the file's FC vs B by calibrated stage durations, for urgency ratio < 0.3 (Yaron 2026-12-04)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import lessons_project_link as lpl
+    from app.services import load_assumptions as la
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
+    base, result = await _load_view(session)
+    return templates.TemplateResponse("load_compare.html", {
+        "request": request, "current_user": current_user, "as_of": base["as_of"],
+        "payload": ld.two_scenarios(base, result) if result else None,
+        "durations": ld.duration_table(base) if result else [], "types": la.TYPES,
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"}, "cfg": ldc,
+    })
+
+
+@router.get("/load/journey", response_class=HTMLResponse)
+async def load_journey_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin, read-only: each project's stages on the calendar, with a details panel."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import lessons_project_link as lpl
+    from app.services import load_assumptions as la
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
+    base, result = await _load_view(session)
+    return templates.TemplateResponse("load_journey.html", {
+        "request": request, "current_user": current_user, "as_of": base["as_of"],
+        "rows": ld.journeys(base, result) if result else None,
+        "type_labels": {**lpl.TYPE_LABELS, "none": "ללא סוג"}, "stations": la.STATIONS, "cfg": ldc,
+    })
+
+
+@router.get("/load/changes", response_class=HTMLResponse)
+async def load_changes_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin, read-only: the latest weekly report against the one before it."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
+    data = await ld.changes_context(session)
+    return templates.TemplateResponse("load_changes.html", {
+        "request": request, "current_user": current_user, "data": data, "cfg": ldc,
+        "as_of": data["as_of"] if data else None,
+    })
+
+
+@router.get("/load/capacity", response_class=HTMLResponse)
+async def load_capacity_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin, read-only: one gauge per sector — load as a share of capacity, once capacity is defined."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
+    base, result = await _load_view(session)
+    return templates.TemplateResponse("load_capacity.html", {
+        "request": request, "current_user": current_user, "as_of": base["as_of"],
+        "sectors": ld.sector_peaks(base, result["series"]["sector"]) if result else None,
+        "coverage": ld.resource_coverage(base) if result else None, "cfg": ldc,
+    })
+
+
+@router.get("/load/present", response_class=HTMLResponse)
+async def load_present_page(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    current_user: User = Depends(get_current_user),
+):
+    """Admin, read-only: the load analysis as four slides for a managers' meeting."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403)
+    from app.services import load_display as ld
+    from app.services import load_display_config as ldc
+    base, result = await _load_view(session)
+    deck = None
+    if result:
+        low = ld.unrealistic(result)
+        deck = {"kpis": ld.kpis(base, result), "sectors": ld.sector_peaks(base, result["series"]["sector"]),
+                "low": low[:10], "low_n": len(low), "coverage": ld.resource_coverage(base),
+                "pending": ld.pending_durations(base), "unplaced": len(result["unplaced"])}
+    return templates.TemplateResponse("load_present.html", {
+        "request": request, "current_user": current_user, "as_of": base["as_of"], "deck": deck, "cfg": ldc,
     })
 
 
