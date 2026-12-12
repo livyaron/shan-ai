@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — ניתוח עומסים · מצגת</title>
+{% include "_load_new_css.html" %}
+<style>
+    html, body { height: 100%; overflow: hidden; }
+    .deck { position: fixed; inset: 0; display: flex; flex-direction: column; }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .7rem 1.2rem; flex-wrap: wrap; }
+    .bar .ttl { color: var(--text-2); font-size: 14px; }
+    .bar .btn { min-height: 40px; }
+    .stage { position: relative; flex: 1; min-height: 0; touch-action: pan-y; }
+    .slide { position: absolute; inset: 0; padding: 1rem 6vw 2rem; display: flex; flex-direction: column; justify-content: center; gap: 1.4rem;
+             opacity: 0; transform: translateX(-40px); pointer-events: none; transition: opacity .7s cubic-bezier(.65,0,.35,1), transform .7s cubic-bezier(.65,0,.35,1); overflow-y: auto; }
+    .slide.prev { transform: translateX(40px); }
+    .slide.on { opacity: 1; transform: none; pointer-events: auto; }
+    html.ld-rm .slide { transform: none !important; }
+    .slide h2 { font-size: clamp(1.6rem, 3.4vw, 2.8rem); font-weight: 800; color: #fff; }
+    .slide .lead { font-size: clamp(1rem, 1.6vw, 1.3rem); color: var(--text-2); max-width: 70ch; }
+    .big4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+    .big4 .kpi .val { font-size: clamp(2.4rem, 5vw, 4.2rem); }
+    .big4 .kpi .lab { font-size: clamp(.95rem, 1.3vw, 1.15rem); }
+    .big4 .kpi.alert { border-color: rgba(235,98,99,.5); } .big4 .kpi.alert .val span { color: #ff8a8d; }
+    .hb { display: grid; grid-template-columns: 170px 1fr 120px; gap: .8rem; align-items: center; font-size: clamp(1rem, 1.4vw, 1.2rem); margin-bottom: .7rem; }
+    .hb .tr { height: 26px; background: rgba(148,163,184,.08); border-radius: 6px; position: relative; overflow: hidden; }
+    .hb .tr i { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 6px; transform-origin: right; transform: scaleX(var(--k, 0)); transition: transform .9s cubic-bezier(.2,.8,.2,1); width: 100%; }
+    .hb .tr i.now { opacity: .45; }
+    .slide:not(.on) .hb .tr i { transform: scaleX(0); }
+    html.ld-rm .hb .tr i { transition: none; }
+    .lowl { columns: 2; column-gap: 2rem; font-size: clamp(.95rem, 1.25vw, 1.1rem); }
+    .lowl div { break-inside: avoid; display: flex; justify-content: space-between; gap: .6rem; border-bottom: 1px solid var(--border); padding: .35rem 0; }
+    .dec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .dec .card-x { font-size: clamp(1rem, 1.3vw, 1.15rem); margin: 0; }
+    .dec .card-x b.n { font-size: 2rem; color: #fff; display: block; }
+    .dots { display: flex; justify-content: center; gap: .5rem; padding: .6rem 0 1rem; }
+    .dots button { width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; }
+    .dots button i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-hi); transition: transform .18s ease-out, background .18s ease-out; display: block; }
+    .dots button.on i { background: var(--cyan); transform: scale(1.4); }
+    .paused { color: var(--warn); font-size: 13px; }
+    @media (max-width: 900px) { .big4, .dec { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lowl { columns: 1; } .hb { grid-template-columns: 120px 1fr 90px; } }
+    @media (max-width: 560px) { .big4, .dec { grid-template-columns: 1fr; } }
+</style>
+{% include "_load_ui.html" %}
+</head>
+<body>
+<div class="deck">
+    <div class="bar">
+        <span class="ttl">📈 ניתוח עומסים · נכון לדוח {{ as_of|il_date if as_of else '—' }} <span class="paused" id="paused" hidden>· מושהה</span></span>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-info btn-sm" id="play" type="button">⏸ השהה</button>
+            <button class="btn btn-outline-secondary btn-sm" id="fs" type="button">⛶ מסך מלא</button>
+            <a href="/dashboard/projects/load" class="btn btn-outline-secondary btn-sm">✕ יציאה</a>
+        </div>
+    </div>
+    {% if not deck %}
+    <div class="empty m-4">אין עדיין דוח שבועי טעון.</div>
+    {% else %}
+    {% set k = deck.kpis %}
+    <div class="stage" id="stage" aria-roledescription="מצגת">
+        <section class="slide" aria-label="התמונה הכללית">
+            <h2>1 · התמונה הכללית</h2>
+            <div class="big4">
+                <div class="kpi"><div class="lab">פרויקטים על הגרף</div><div class="val n"><span data-c="{{ k.placed }}">{{ k.placed }}</span><small>/ {{ k.live }}</small></div><div class="foot">מכלל הפורטפוליו החי</div></div>
+                <div class="kpi"><div class="lab">⚡ חשמולים ב-12 החודשים הבאים</div><div class="val n"><span data-c="{{ k.energize_12 }}">{{ k.energize_12 }}</span></div><div class="foot">לפי תאריך מסתמן</div></div>
+                <div class="kpi"><div class="lab">שיא עומס בביצוע</div><div class="val n"><span data-c="{{ k.peak_exec }}">{{ k.peak_exec }}</span>{% if k.peak_month %}<small>ב-{{ k.peak_month[5:7] }}/{{ k.peak_month[2:4] }}</small>{% endif %}</div><div class="foot">פרויקטים פעילים במקביל, 24 החודשים הבאים</div></div>
+                <div class="kpi alert"><div class="lab">תאריך חשמול לא ריאלי</div><div class="val n"><span data-c="{{ k.unrealistic }}">{{ k.unrealistic }}</span></div><div class="foot">יחס דחיפות נמוך מ-{{ cfg.UNREALISTIC_RATIO }}</div></div>
+            </div>
+            <div class="lead">עומס = מספר פרויקטים פעילים במקביל (המשאבים עוד לא הושלמו). עד חודש הדוח — בפועל; אחריו — המודל.</div>
+        </section>
+        <section class="slide" aria-label="איפה הלחץ">
+            <h2>2 · איפה הלחץ</h2>
+            <div class="lead">לכל מגזר: העומס בחודש הדוח (בהיר) והשיא ב-24 החודשים הבאים. סולם אחד לכל המגזרים.</div>
+            {% set top = namespace(v=1) %}{% for n, s in deck.sectors.items() %}{% if s.peak > top.v %}{% set top.v = s.peak %}{% endif %}{% if (s.now or 0) > top.v %}{% set top.v = s.now %}{% endif %}{% endfor %}
+            {% set colors = {'מגזר תכנון': '#338ced', 'מגזר פיקוח': '#e76624', 'מגזר ביצוע': '#00a888', 'ניהול פרויקטים': '#d28e05'} %}
+            <div>
+                {% for n, s in deck.sectors.items() %}
+                <div class="hb"><span>{{ n }}</span>
+                    <div class="tr"><i style="--k: {{ (s.peak / top.v)|round(3) }}; background: {{ colors.get(n, '#64748b') }}"></i><i class="now" style="--k: {{ ((s.now or 0) / top.v)|round(3) }}; background: #fff"></i></div>
+                    <span class="n">שיא {{ s.peak }}{% if s.peak_month %} · {{ s.peak_month[5:7] }}/{{ s.peak_month[2:4] }}{% endif %}</span></div>
+                {% endfor %}
+            </div>
+            <div class="lead" style="font-size:1rem">הירידה אחרי {{ cfg.PARTIAL_HORIZON_MONTHS }} חודשים היא אופק חלקי — אין פרויקטים חדשים בנתונים, ולכן היא אינה הקלה.</div>
+        </section>
+        <section class="slide" aria-label="מה לא ריאלי">
+            <h2>3 · מה לא ריאלי</h2>
+            <div class="lead"><b class="n" style="color:#ff8a8d; font-size:1.6em" data-c="{{ deck.low_n }}">{{ deck.low_n }}</b> פרויקטים שהזמן עד תאריך החשמול שלהם קטן מ-{{ (cfg.UNREALISTIC_RATIO * 100)|round|int }}% ממה שהשלבים צריכים לפי הנחות היסוד. {% if deck.low %}עשרת הדחופים ביותר:{% endif %}</div>
+            <div class="lowl">
+                {% for c in deck.low %}<div><span>{{ c.name }}</span><span class="n hint">יחס {{ c.ratio }} · {{ c.target|il_date }}</span></div>{% endfor %}
+            </div>
+        </section>
+        <section class="slide" aria-label="החלטות נדרשות">
+            <h2>4 · החלטות נדרשות</h2>
+            <div class="dec">
+                <div class="card-x"><b class="n">{{ deck.low_n }}</b>פרויקטים להציג בשני תרחישים — לפי הקובץ ולפי משך מכויל (החלטה 4.12). <span class="ld-pending">{{ cfg.PENDING }}</span>
+                    <div class="hint mt-1">משכי השלבים של תרחיש B עדיין לא כוילו — נדרש קלט מהמנהלים.</div></div>
+                <div class="card-x"><b class="n">{{ deck.pending }}</b>משכי שלבים (סוג × שלב) עדיין על ברירת מחדל — לאשר או לתקן בהנחות היסוד.</div>
+                <div class="card-x"><b class="n">{{ deck.coverage.defined }} / {{ deck.coverage.total }}</b>שלבים עם משאבים מוגדרים — בלי זה העומס נמדד בפרויקטים ולא באנשים, ואין קיבולת למדים.</div>
+                <div class="card-x"><b class="n">{{ deck.unplaced }}</b>פרויקטים לא נכללים בגרף — חסר שלב, יעד או משך. להשלים בקובץ האב או בהנחות היסוד.</div>
+            </div>
+        </section>
+    </div>
+    <div class="dots" id="dots" role="tablist" aria-label="שקופיות"></div>
+    {% endif %}
+</div>
+
+{% if deck %}
+<script>
+(function () {
+    const MOTION = LDUI.motion(), DWELL = 12000;
+    const slides = Array.prototype.slice.call(document.querySelectorAll(".slide")), dots = document.getElementById("dots");
+    let cur = 0, timer = null, playing = MOTION, hover = false, seen = {};
+    // reduced motion: no autoplay — the presenter moves on by tap, swipe or arrow keys
+    const playBtn = document.getElementById("play");
+    slides.forEach(function (s, i) {
+        const b = LDUI.h("button", "", undefined, dots); b.type = "button"; b.setAttribute("aria-label", "שקופית " + (i + 1)); LDUI.h("i", "", undefined, b);
+        b.addEventListener("click", function () { go(i); });
+    });
+    function go(i) {
+        const n = slides.length; i = (i + n) % n;
+        slides.forEach(function (s, k) { s.classList.toggle("on", k === i); s.classList.toggle("prev", k < i); });
+        dots.querySelectorAll("button").forEach(function (b, k) { b.classList.toggle("on", k === i); b.setAttribute("aria-selected", k === i ? "true" : "false"); });
+        // numbers count once, the first time their slide shows
+        if (!seen[i]) { seen[i] = true; slides[i].querySelectorAll("[data-c]").forEach(function (el) { LDUI.countUp(el, +el.dataset.c); }); }
+        cur = i; arm();
+    }
+    function arm() {
+        clearTimeout(timer);
+        document.getElementById("paused").hidden = playing && !hover;
+        playBtn.textContent = playing ? "⏸ השהה" : "▶ נגן";
+        if (playing && !hover) timer = setTimeout(function () { go(cur + 1); }, DWELL);
+    }
+    playBtn.addEventListener("click", function () { playing = !playing; arm(); });
+    const stage = document.getElementById("stage");
+    stage.addEventListener("mouseenter", function () { hover = true; arm(); });
+    stage.addEventListener("mouseleave", function () { hover = false; arm(); });
+    // tap: left half = next (RTL), right half = back; swipe the same way
+    let sx = null;
+    stage.addEventListener("pointerdown", function (e) { sx = e.clientX; });
+    stage.addEventListener("pointerup", function (e) {
+        if (sx === null || e.target.closest("a, button")) { sx = null; return; }
+        const dx = e.clientX - sx; sx = null;
+        if (Math.abs(dx) > 40) go(cur + (dx > 0 ? 1 : -1));
+        else go(cur + (e.clientX < window.innerWidth / 2 ? 1 : -1));
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowLeft" || e.key === " " || e.key === "PageDown") { e.preventDefault(); go(cur + 1); }
+        else if (e.key === "ArrowRight" || e.key === "PageUp") { e.preventDefault(); go(cur - 1); }
+    });
+    document.getElementById("fs").addEventListener("click", function () {
+        if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) clearTimeout(timer); else arm(); });
+    go(0);
+})();
+</script>
+{% endif %}
+</body>
+</html>

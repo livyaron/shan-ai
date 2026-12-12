@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — מה השתנה</title>
+{% include "_load_new_css.html" %}
+<style>
+    .kpi .dlt { font-family: var(--mono); font-weight: 600; font-size: .95rem; }
+    .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; }
+    .lists .card-x { margin-bottom: 0; }
+    .li { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+    .li a { color: var(--text-1); text-decoration: none; } .li a:hover { text-decoration: underline; }
+    .mv-row { transition: background .15s ease-out; }
+    .flash { animation: none; }
+    @media (prefers-reduced-motion: no-preference) { html:not(.ld-rm) .flash { animation: flash 1s ease-out; } }
+    @keyframes flash { from { background: rgba(0,212,255,.22); } }
+    .arrow { color: var(--text-3); padding: 0 .3rem; }
+</style>
+{% include "_load_ui.html" %}
+</head>
+<body>
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
+        <div>
+            <h1>🔁 מה השתנה מאז הדוח הקודם</h1>
+            {% if data %}<div class="sub">דוח נוכחי {{ data.as_of|il_date }} מול הדוח הקודם {{ data.prev_as_of|il_date }}. שני הדוחות מחושבים עם הנחות היסוד של היום — כך שכל הפרש נובע מהקובץ, לא משינוי הנחות.</div>{% endif %}
+        </div>
+        <a href="/dashboard/projects/load" class="btn btn-outline-secondary btn-sm">→ לעומסים</a>
+    </div>
+    {% set ld_tab = 'changes' %}{% include "_load_tabs.html" %}
+
+    {% if not data %}
+    <div class="empty">צריך לפחות שני דוחות שבועיים טעונים כדי להשוות.</div>
+    {% else %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <div class="ldt-seg" id="which" role="group" aria-label="דוח">
+            <button data-w="cur" class="on">דוח נוכחי · {{ data.as_of|il_date }}</button><button data-w="prev">דוח קודם · {{ data.prev_as_of|il_date }}</button>
+        </div>
+        <span class="hint">החץ מראה את השינוי מהדוח הקודם לנוכחי.</span>
+    </div>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card-x">
+        <div class="sec-h"><h2>עומס לפי מגזר</h2><span class="hint">פרויקטים פעילים במקביל · שיא = 24 החודשים שאחרי הדוח</span></div>
+        <div style="overflow-x:auto"><table class="t" id="sec"></table></div>
+    </div>
+
+    <div class="card-x">
+        <div class="sec-h"><h2>פרויקטים שזזו ({{ data.moved|length }})</h2><span class="hint">תאריך חשמול מסתמן או שלב שהשתנה · ממוין לפי גודל התזוזה</span></div>
+        {% if data.moved %}
+        <div style="overflow-x:auto; max-height:520px; overflow-y:auto"><table class="t ld-cards" id="moved">
+            <tr><th>פרויקט</th><th>תאריך חשמול מסתמן</th><th>תזוזה</th><th>שלב</th></tr>
+            {% for m in data.moved %}
+            <tr class="mv-row" style="--i: {{ loop.index0 }}">
+                <td data-l="פרויקט"><a href="/dashboard/projects/p/{{ m.id }}">{{ m.name }}</a></td>
+                <td data-l="תאריך" class="n">{% if m.fc_prev != m.fc %}{{ m.fc_prev|il_date }}<span class="arrow">←</span>{% endif %}{{ m.fc|il_date }}</td>
+                <td data-l="תזוזה" class="n {{ 'up' if (m.months or 0) > 0 else ('dn' if (m.months or 0) < 0 else '') }}">{% if m.months %}{{ '+' if m.months > 0 }}{{ m.months }} ח׳{% else %}—{% endif %}</td>
+                <td data-l="שלב">{% if m.stage_prev != m.stage %}{{ m.stage_prev or '—' }}<span class="arrow">←</span>{% endif %}{{ m.stage or '—' }}</td>
+            </tr>
+            {% endfor %}
+        </table></div>
+        {% else %}<div class="hint">אף פרויקט לא שינה תאריך או שלב.</div>{% endif %}
+    </div>
+
+    <div class="lists">
+        {% for key, title, hint in [('entered', 'נכנסו לרשימת הלא ריאליים', 'יחס דחיפות ירד מתחת ל-' ~ cfg.UNREALISTIC_RATIO),
+                                    ('left', 'יצאו מרשימת הלא ריאליים', 'יחס הדחיפות עלה, או שהפרויקט כבר לא נדחס'),
+                                    ('new', 'פרויקטים חדשים בקובץ', 'לא היו בדוח הקודם'),
+                                    ('gone', 'יצאו מהקובץ / הסתיימו', 'היו בדוח הקודם ואינם בנוכחי')] %}
+        <div class="card-x" style="--i: {{ loop.index0 }}">
+            <h2 class="mb-1">{{ title }} <span class="hint n">({{ data[key]|length }})</span></h2>
+            <div class="hint mb-2">{{ hint }}</div>
+            {% for r in data[key] %}<div class="li"><a href="/dashboard/projects/p/{{ r.id }}">{{ r.name }}</a>{% if r.ratio is not none %}<span class="n hint">יחס {{ r.ratio }}</span>{% endif %}</div>
+            {% else %}<div class="hint">אין.</div>{% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{% if data %}
+<script>
+(function () {
+    const D = {{ data|tojson }};
+    const h = LDUI.h, fm = LDUI.fm, MOTION = LDUI.motion();
+    const ORDER = ["מגזר תכנון", "מגזר פיקוח", "מגזר ביצוע", "ניהול פרויקטים"];
+    const CARDS = [["placed", "פרויקטים על הגרף"], ["energize_12", "⚡ חשמולים ב-12 החודשים הבאים"], ["peak_exec", "שיא עומס בביצוע"],
+                   ["unrealistic", "תאריך חשמול לא ריאלי"], ["compressed", "נדחסו לתאריך החשמול"], ["unplaced", "לא נכללים בגרף"]];
+    let which = "cur", nums = {};
+    function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+    function delta(cur, prev) { const d = Math.round(((cur || 0) - (prev || 0)) * 10) / 10; return { d: d, txt: d ? (d > 0 ? "▲ +" : "▼ ") + d : "ללא שינוי", cls: d > 0 ? "up" : d < 0 ? "dn" : "hint" }; }
+    function kpis() {
+        const box = document.getElementById("kpis"); clear(box);
+        CARDS.forEach(function (c, i) {
+            const k = h("div", "kpi", undefined, box); k.style.setProperty("--i", i);
+            h("div", "lab", c[1], k);
+            const v = h("div", "val n", undefined, k), num = h("span", "", "0", v); nums[c[0]] = num;
+            const sm = h("small", "", "", v); if (c[0] === "peak_exec") sm.dataset.peak = "1";
+            const dl = delta(D.kpis.cur[c[0]], D.kpis.prev[c[0]]);
+            const f = h("div", "foot", undefined, k); h("span", "dlt " + dl.cls, dl.txt, f); f.appendChild(document.createTextNode(" מול " + LDUI.fd(D.prev_as_of)));
+        });
+        show(true);
+    }
+    function show(firstTime) {
+        const K = D.kpis[which], O = D.kpis[which === "cur" ? "prev" : "cur"];
+        CARDS.forEach(function (c) { LDUI.countUp(nums[c[0]], K[c[0]], false, firstTime ? 0 : O[c[0]]); });
+        const pk = document.querySelector("[data-peak]"); if (pk) pk.textContent = K.peak_month ? "ב-" + fm(K.peak_month) : "";
+        sectors();
+    }
+    function sectors() {
+        const t = document.getElementById("sec"); clear(t);
+        const hr = h("tr", "", undefined, t); ["מגזר", "חודש הדוח", "חודש הבא", "בעוד 6 חודשים", "שיא", "שינוי בשיא"].forEach(function (s) { h("th", "", s, hr); });
+        ORDER.forEach(function (k) {
+            const a = (D.sectors[which] || {})[k], c = D.sectors.cur[k] || {}, p = D.sectors.prev[k] || {}; if (!a) return;
+            const r = h("tr", "", undefined, t); h("td", "", k, r);
+            ["now", "next", "in6"].forEach(function (f) { h("td", "n", a[f] === null || a[f] === undefined ? "—" : String(a[f]), r); });
+            h("td", "n", a.peak + (a.peak_month ? " (" + fm(a.peak_month) + ")" : ""), r);
+            const dl = delta(c.peak, p.peak); h("td", "n " + dl.cls, dl.txt, r);
+            if (MOTION) r.classList.add("flash");
+        });
+    }
+    document.querySelectorAll("#which button").forEach(function (b) {
+        b.addEventListener("click", function () {
+            if (b.dataset.w === which) return;
+            document.querySelectorAll("#which button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on");
+            which = b.dataset.w; show(false);
+        });
+    });
+    kpis();
+    // the moved rows glide in and flash once — first entry, short lists only
+    const rows = document.querySelectorAll("#moved tr.mv-row");
+    if (MOTION && rows.length <= 80) rows.forEach(function (r, i) {
+        r.animate([{ transform: "translateY(10px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700, delay: Math.min(1200, i * 30), easing: "cubic-bezier(.65,0,.35,1)", fill: "backwards" });
+        r.classList.add("flash"); r.style.animationDelay = Math.min(1200, i * 30) + "ms";
+    });
+})();
+</script>
+{% endif %}
+{% include "_load_3d.html" %}
+</body>
+</html>

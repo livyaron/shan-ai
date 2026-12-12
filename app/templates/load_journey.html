@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shan-AI — מסע הפרויקט</title>
+{% include "_load_new_css.html" %}
+<style>
+    .filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .8rem; }
+    .filters select, .filters input { max-width: 200px; }
+    .jx { position: relative; height: 20px; margin-inline-start: 230px; font-size: 12.5px; color: var(--text-3); }
+    .jx span { position: absolute; transform: translateX(50%); white-space: nowrap; }
+    .jl { position: relative; }
+    .jr { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; min-height: 34px; padding: .15rem 0; border-bottom: 1px solid #13223a;
+          cursor: pointer; transition: background .15s ease-out; }
+    .jr:hover, .jr:focus-visible { background: #13223a; outline: none; }
+    .jr .nm { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .jr .nm small { display: block; color: var(--text-3); font-size: 12.5px; }
+    .tl { position: relative; height: 18px; }
+    .tl .sg { position: absolute; top: 3px; height: 12px; border-radius: 3px; box-shadow: 0 0 0 1px #0f1826; transform-origin: right center; }
+    .tl .fc { position: absolute; top: 2px; width: 12px; height: 12px; margin-right: -6px; background: var(--fileA); transform: rotate(45deg); box-shadow: 0 0 0 2px #0f1826; }
+    .tl .cal { position: absolute; top: 2px; width: 13px; height: 13px; margin-right: -6.5px; border-radius: 50%; background: var(--calB); box-shadow: 0 0 0 2px #0f1826; }
+    .jr.late .tl::after { content: ""; position: absolute; inset: -4px -6px; border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(235,98,99,.7), 0 0 14px rgba(235,98,99,.45); pointer-events: none; }
+    @media (prefers-reduced-motion: no-preference) {
+        html:not(.ld-rm) .jr.late .tl::after { animation: halo 2.4s ease-in-out infinite; }
+        html:not(.ld-rm) .tl .sg.grow { animation: seg .6s cubic-bezier(.2,.8,.2,1) backwards; }
+    }
+    @keyframes halo { 50% { opacity: .3; } }
+    @keyframes seg { from { transform: scaleX(0); opacity: 0; } }
+    .today { position: absolute; top: 0; bottom: 0; width: 0; border-inline-start: 1.5px solid var(--cyan); opacity: .7; pointer-events: none; z-index: 2; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: .3rem 0 .6rem; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: middle; }
+    .stg { border-bottom: 1px solid #13223a; padding: .45rem .2rem; }
+    .stg b { display: flex; align-items: center; gap: .4rem; } .stg b i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .stg .row-d { display: flex; flex-wrap: wrap; gap: .3rem .9rem; color: var(--text-2); font-size: 13px; margin-top: .15rem; }
+    @media (max-width: 640px) { .jr { grid-template-columns: 1fr; } .jx { margin-inline-start: 0; } }
+</style>
+{% include "_load_ui.html" %}
+</head>
+<body>
+{% include "_navbar.html" %}
+<div class="wrap">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
+        <div>
+            <h1>🧭 מסע הפרויקט</h1>
+            <div class="sub">נכון לדוח {{ as_of|il_date if as_of else '—' }} · שורה לכל פרויקט שבגרף העומסים: השלבים שלו על ציר הזמן, כפי שהמנוע פורש אותם. לחיצה על שורה פותחת את משך כל שלב והמקור שלו.</div>
+        </div>
+        <a href="/dashboard/projects/load" class="btn btn-outline-secondary btn-sm">→ לעומסים</a>
+    </div>
+    {% set ld_tab = 'journey' %}{% include "_load_tabs.html" %}
+
+    {% if rows is none %}
+    <div class="empty">אין עדיין דוח שבועי טעון.</div>
+    {% elif not rows %}
+    <div class="empty">אין עדיין פרויקטים בגרף העומסים — חסרים משכי שלבים בהנחות היסוד.</div>
+    {% else %}
+    <div class="card-x">
+        <div class="filters">
+            <input class="form-control form-control-sm" id="f-q" placeholder="חיפוש פרויקט" aria-label="חיפוש">
+            <select class="form-select form-select-sm" id="f-sector" aria-label="מגזר"><option value="">כל המגזרים</option></select>
+            <select class="form-select form-select-sm" id="f-station" aria-label="תחנה"><option value="">כל סוגי התחנות</option>
+                {% for k, v in stations.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <select class="form-select form-select-sm" id="f-type" aria-label="סוג"><option value="">כל סוגי הפרויקט</option>
+                {% for k, v in type_labels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <label class="hint d-flex gap-1 align-items-center"><input type="checkbox" id="f-late"> רק מאוחרים לפי משך מכויל</label>
+            <span class="hint" id="f-n"></span>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="hint mb-2">ציר: חודשים מחודש הדוח · הקו התכלת = היום · מימין = מוקדם. תאריך מכויל = השלבים מהיום בגודלם המלא — <span class="ld-pending">{{ cfg.PENDING }}</span>: כרגע לפי המשכים הנוכחיים. הילה אדומה = התאריך המכויל מאוחר מהתאריך שבקובץ.</div>
+        <div class="jx" id="axis"></div>
+        <div class="jl" id="list"></div>
+    </div>
+    {% endif %}
+</div>
+
+{% if rows %}
+<script>
+(function () {
+    const ROWS = {{ rows|tojson }}, TL = {{ type_labels|tojson }}, AS_OF = {{ as_of.isoformat()|tojson }}, PENDING = {{ cfg.PENDING|tojson }};
+    const MOTION = LDUI.motion(), h = LDUI.h, fd = LDUI.fd;
+    const SECTOR_COLOR = { "מגזר תכנון": "#338ced", "מגזר פיקוח": "#e76624", "מגזר ביצוע": "#00a888", "ניהול פרויקטים": "#d28e05" };
+    const colorOf = function (secs) { return SECTOR_COLOR[(secs || [])[0]] || "#64748b"; };
+    const DAY = 864e5, t0 = new Date(AS_OF.slice(0, 7) + "-01").getTime() - 92 * DAY;
+    let tEnd = t0 + 365 * DAY;
+    ROWS.forEach(function (r) { [r.fc, r.cal].concat(r.stages.map(function (s) { return s.end; })).forEach(function (d) { if (d) tEnd = Math.max(tEnd, new Date(d).getTime()); }); });
+    tEnd = Math.min(tEnd, t0 + 8 * 365 * DAY);
+    const pos = function (d) { return Math.max(0, Math.min(100, 100 * (new Date(d).getTime() - t0) / (tEnd - t0))); };
+    function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+    // filters
+    const secSel = document.getElementById("f-sector");
+    Object.keys(SECTOR_COLOR).forEach(function (s) { const o = h("option", "", s, secSel); o.value = s; });
+    const lg = document.getElementById("legend");
+    Object.keys(SECTOR_COLOR).forEach(function (s) { const sp = h("span", "", undefined, lg); h("i", "", undefined, sp).style.background = SECTOR_COLOR[s]; sp.appendChild(document.createTextNode("שלב של " + s)); });
+    [["#f5a623", "◆ תאריך החשמול בקובץ", true], ["#338ced", "● תאריך לפי משך מכויל"]].forEach(function (x) { const sp = h("span", "", undefined, lg); const i = h("i", "", undefined, sp); i.style.background = x[0]; if (x[2]) i.style.transform = "rotate(45deg)"; else i.style.borderRadius = "50%"; sp.appendChild(document.createTextNode(x[1])); });
+    // axis: one label per year
+    const ax = document.getElementById("axis");
+    for (let y = new Date(t0).getFullYear() + 1; new Date(y + "-01-01").getTime() <= tEnd; y++) { const s = h("span", "", String(y), ax); s.style.right = pos(y + "-01-01") + "%"; }
+    function panel(r) {
+        LDUI.panel({ title: r.name, sub: [TL[r.type] || r.type, r.stage, r.station].filter(Boolean).join(" · "),
+            note: r.late ? "לפי משך השלבים (" + PENDING + ") החשמול יהיה ב-" + fd(r.cal) + ", אחרי " + fd(r.fc) + " שבקובץ." : undefined,
+            groups: [{ label: "תאריכים", rows: [
+                { name: r.anchor === "fc" ? "תאריך חשמול מסתמן (בקובץ)" : "תוכנית פיתוח (אין תאריך מסתמן)", meta: fd(r.fc) },
+                { name: "לפי משך מכויל — " + PENDING, meta: fd(r.cal) },
+                { name: "יחס דחיפות", meta: r.ratio === null ? "לא נדחס" : String(r.ratio) },
+                { name: "כרטיס הפרויקט ←", href: LDUI.projectHref(r.id) }] }],
+            custom: function (body) {
+                h("div", "ldp-g", "השלבים — משך והמקור שלו", body);
+                r.stages.forEach(function (s) {
+                    const d = h("div", "stg", undefined, body), b = h("b", "", undefined, d);
+                    h("i", "", undefined, b).style.background = colorOf(s.sectors); b.appendChild(document.createTextNode(s.stage));
+                    const rd = h("div", "row-d", undefined, d);
+                    h("span", "", fd(s.start) + " ← " + fd(s.end), rd);
+                    h("span", "n", "בגרף: " + Math.round(s.days / 30.44 * 10) / 10 + " ח׳", rd);
+                    h("span", "", "הנחה: " + (s.assumed === null ? "—" : s.assumed + " ח׳") + " · " + s.source + (s.n ? " · n=" + s.n : ""), rd);
+                    if (s.orig !== null && s.orig !== undefined) h("span", "", "לפני דחיסה: " + s.orig + " ח׳", rd);
+                    if (s.pending) h("span", "ld-pending", PENDING, rd);
+                });
+            } });
+    }
+    function draw() {
+        const q = document.getElementById("f-q").value.trim(), sec = secSel.value, st = document.getElementById("f-station").value,
+              ty = document.getElementById("f-type").value, late = document.getElementById("f-late").checked;
+        const list = document.getElementById("list"); clear(list);
+        const rows = ROWS.filter(function (r) {
+            return (!q || r.name.indexOf(q) >= 0 || r.id.indexOf(q) >= 0) && (!sec || r.sector.indexOf(sec) >= 0)
+                && (!st || r.station === st) && (!ty || r.type === ty) && (!late || r.late);
+        });
+        document.getElementById("f-n").textContent = rows.length + " מתוך " + ROWS.length + " · " + ROWS.filter(function (r) { return r.late; }).length + " מאוחרים";
+        const today = h("div", "today", undefined, list);
+        today.style.right = "calc(230px + (100% - 230px) * " + (pos(AS_OF) / 100) + ")";
+        if (window.innerWidth <= 640) today.style.display = "none";
+        const anim = MOTION && first; first = false;
+        rows.forEach(function (r, n) {
+            const row = h("div", "jr" + (r.late ? " late" : ""), undefined, list); row.tabIndex = 0; row.setAttribute("role", "button");
+            const nm = h("div", "nm", r.name, row); h("small", "", (r.stage || "—") + " · " + (TL[r.type] || r.type), nm);
+            const tl = h("div", "tl", undefined, row);
+            r.stages.forEach(function (s, k) {
+                const a = pos(s.start), b = pos(s.end); if (b <= a) return;
+                const g = h("i", "sg", undefined, tl); g.style.right = a + "%"; g.style.width = (b - a) + "%"; g.style.background = colorOf(s.sectors);
+                g.title = s.stage + " · " + fd(s.start) + " ← " + fd(s.end);
+                // the segments build right → left, in time's direction — first entry, first 40 rows only
+                if (anim && n < 40) { g.classList.add("grow"); g.style.animationDelay = Math.min(1200, n * 25 + k * 60) + "ms"; }
+            });
+            if (r.fc) { const d = h("i", "fc", undefined, tl); d.style.right = pos(r.fc) + "%"; d.title = "בקובץ: " + fd(r.fc); }
+            if (r.cal) { const d = h("i", "cal", undefined, tl); d.style.right = pos(r.cal) + "%"; d.title = "לפי משך מכויל: " + fd(r.cal); }
+            const go = function () { panel(r); };
+            row.addEventListener("click", go); row.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+        });
+        if (!rows.length) h("div", "hint p-2", "אין פרויקטים בסינון הזה.", list);
+    }
+    let first = true;
+    ["f-q", "f-sector", "f-station", "f-type", "f-late"].forEach(function (id) { document.getElementById(id).addEventListener(id === "f-q" ? "input" : "change", draw); });
+    draw();
+})();
+</script>
+{% endif %}
+{% include "_load_3d.html" %}
+</body>
+</html>

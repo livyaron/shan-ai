@@ -9,7 +9,8 @@
  */
 (function () {
     'use strict';
-    const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // the load screens' manual switch (_load_ui.html) counts as reduced motion too
+    const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || (window.LDUI && window.LDUI.reduced());
     const G = window.gsap;
     const body = document.body;
     const ZOOM = body.dataset.zoom || '';
@@ -45,7 +46,10 @@
         if (REDUCED || !window.VanillaTilt || !TILT) return;
         (root || document).querySelectorAll(TILT).forEach(el => {
             if (el.vanillaTilt) return;
-            window.VanillaTilt.init(el, { max: 7, speed: 600, perspective: 900, glare: true, 'max-glare': .14, scale: 1.02 });
+            // the load screens (_load_ui.html): a slight spring tilt, no glare (display recommendations 2026-12-04)
+            window.VanillaTilt.init(el, window.LDUI
+                ? { max: 4, speed: 400, perspective: 900, glare: false, scale: 1.015, easing: 'cubic-bezier(.34,1.56,.64,1)' }
+                : { max: 7, speed: 600, perspective: 900, glare: true, 'max-glare': .14, scale: 1.02 });
         });
     }
 

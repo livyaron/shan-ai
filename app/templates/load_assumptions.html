@@ -39,12 +39,39 @@
         .res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .4rem .9rem; padding: 0 .9rem .9rem; }
         .res-row { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--border); padding: .25rem 0; font-size: .86rem; }
         .res-row span:first-child { flex: 1; }
+        /* ⑨ source badge, n and the range behind each duration (display 2026-12-04) */
+        .src { display: inline-block; border-radius: 999px; padding: .05rem .55rem; font-size: 12.5px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+        .src.k-manual { background: rgba(83,197,86,.14); color: #8be08d; border-color: rgba(83,197,86,.45); }
+        .src.k-computed { background: rgba(51,140,237,.15); color: #84b9f3; border-color: rgba(51,140,237,.45); }
+        .src.k-default { background: transparent; color: #f0c35a; border: 1px dashed #f0c35a; }
+        .src.k-missing { background: rgba(235,98,99,.15); color: #ff8a8d; border-color: rgba(235,98,99,.5); }
+        .src-n { font-family: var(--mono); font-size: 12.5px; color: var(--text-2); margin-inline-start: .3rem; }
+        .src-n.thin { color: #f0c35a; }
+        .rng { position: relative; height: 18px; min-width: 150px; }
+        .rng .ax { position: absolute; top: 8px; right: 0; left: 0; height: 2px; background: rgba(148,163,184,.12); border-radius: 1px; }
+        .rng .bar { position: absolute; top: 5px; height: 8px; border-radius: 4px; background: rgba(51,140,237,.55); }
+        .rng .bar.thin { background: repeating-linear-gradient(90deg, rgba(240,195,90,.75) 0 4px, transparent 4px 7px); }
+        .rng .dot { position: absolute; top: 3px; width: 12px; height: 12px; margin-right: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0f1826, 0 0 8px rgba(255,255,255,.6); }
+        .rng-l { font-family: var(--mono); font-size: 12.5px; color: var(--text-3); }
+        /* ⑩ resources: completeness per sector; the defined stages light up one after another */
+        .rings { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; margin: .4rem 0 .8rem; }
+        .ring { display: flex; gap: .7rem; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: .55rem .7rem; }
+        .ring svg { width: 54px; height: 54px; flex: none; transform: rotate(-90deg); }
+        .ring .lbl { font-size: 13px; color: var(--text-2); } .ring .lbl b { display: block; color: var(--text-1); font-size: .95rem; }
+        .res-row.on { background: linear-gradient(90deg, transparent, rgba(0,212,255,.07)); }
+        @media (prefers-reduced-motion: no-preference) {
+            html:not(.ld-rm) .res-row.on { animation: lit .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+            html:not(.ld-rm) .ring .arc { transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
+        }
+        @keyframes lit { from { background: rgba(0,212,255,.35); } }
+        @media (max-width: 640px) { .res-grid { grid-template-columns: 1fr; } .rng { min-width: 110px; } }
     </style>
+{% include "_load_ui.html" %}
 </head>
 <body data-tilt-cards=".res-card">
 {% include "_navbar.html" %}
 <div class="wrap">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 ld-hero">
         <div>
             <h1>📐 הנחות יסוד — משך שלבים ומשאבים</h1>
             <div class="sub">הבסיס לגרף העומסים ולתרחישי "מה אם". משך בחודשים. כל שינוי נשמר עם שם ותאריך.</div>
@@ -114,18 +141,35 @@
             ההיסטוריה קצרה (מ-03/2026), ולכן שלבים ארוכים יוצאים קצרים מדי — "לפחות" מראה את הפרויקט שתקוע הכי הרבה זמן.
             <b>בשימוש</b> = מה שהמנוע ייקח: ידני קודם, אחר כך מחושב{% if station %}, ואם אין לסוג התחנה — הערך של כל התחנות{% endif %}.
         </div>
-        <div style="overflow-x:auto"><table class="t">
-            <tr><th>שלב</th><th>מגזר</th><th>מחושב (חודשים)</th><th>ידני (חודשים)</th><th>הערה</th><th>בשימוש</th><th></th></tr>
+        {# one scale for every range bar in the table: the longest of the ranges and the durations in use #}
+        {% set sc = namespace(max=1) %}
+        {% for r in rows %}{% for v in [r.range.max if r.range else none, r.effective_months, r.computed_months] %}{% if v is not none and v > sc.max %}{% set sc.max = v %}{% endif %}{% endfor %}{% endfor %}
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2" style="font-size:13px">
+            <span class="src k-manual">ידני</span><span class="src k-computed">מחושב</span><span class="src k-default">ברירת מחדל</span>
+            <span class="hint">· n = כמה שלבים שהסתיימו נמדדו · פס = מינימום עד מקסימום שלהם, נקודה = הערך שבשימוש · פס מקווקו = פחות מ-{{ min_n }} שלבים, מעט מדי כדי לסמוך עליו</span>
+        </div>
+        <div style="overflow-x:auto"><table class="t ld-cards">
+            <tr><th>שלב</th><th class="ld-hide-sm">מגזר</th><th>מחושב (חודשים)</th><th>טווח שנמדד</th><th>ידני (חודשים)</th><th class="ld-hide-sm">הערה</th><th>בשימוש</th><th></th></tr>
             {% for r in rows %}
+            {% set kind = 'manual' if r.source.startswith('manual') else ('computed' if r.source.startswith('computed') else r.source) %}
             <tr data-stage="{{ r.stage }}">
-                <td>{{ r.stage }}</td>
-                <td class="hint">{{ r.sectors|join(' · ') or '—' }}</td>
-                <td>{% if r.computed_months is not none %}<span class="n">{{ r.computed_months }}</span> <span class="hint">n={{ r.n }}</span>{% else %}<span class="hint">n={{ r.n }}</span>{% endif %}
+                <td data-l="שלב"><b>{{ r.stage }}</b></td>
+                <td class="hint ld-hide-sm">{{ r.sectors|join(' · ') or '—' }}</td>
+                <td data-l="מחושב">{% if r.computed_months is not none %}<span class="n">{{ r.computed_months }}</span>{% else %}<span class="hint">—</span>{% endif %}
+                    <span class="src-n {{ 'thin' if r.n < min_n }}">n={{ r.n }}</span>
                     {% if r.open_max_months is not none %}<div class="hint">{{ r.open }} עדיין בשלב · לפחות {{ r.open_max_months }}</div>{% endif %}</td>
-                <td><input class="form-control form-control-sm m n dur" type="number" step="0.5" min="0" max="120" value="{{ r.manual_months if r.manual_months is not none else '' }}"></td>
-                <td><input class="form-control form-control-sm note" type="text" value="{{ r.note or '' }}" placeholder="למה"></td>
-                <td><span class="eff n">{{ r.effective_months if r.effective_months is not none else '—' }}</span>
-                    <div class="hint src-{{ r.source }}">{{ sources[r.source] }}{% if r.source_n %} · n={{ r.source_n }}{% endif %}</div></td>
+                <td data-l="טווח">{% if r.range %}
+                    <div class="rng" title="{{ r.range.n }} שלבים שהסתיימו: {{ r.range.min }}–{{ r.range.max }} ח׳{% if r.effective_months is not none %} · בשימוש {{ r.effective_months }}{% endif %}">
+                        <span class="ax"></span>
+                        <span class="bar {{ 'thin' if r.range.thin }}" style="right:{{ (100 * r.range.min / sc.max)|round(1) }}%; width:{{ [(100 * (r.range.max - r.range.min) / sc.max)|round(1), 1.5]|max }}%"></span>
+                        {% if r.effective_months is not none %}<span class="dot" style="right:{{ (100 * r.effective_months / sc.max)|round(1) }}%"></span>{% endif %}
+                    </div>
+                    <span class="rng-l">{{ r.range.min }}–{{ r.range.max }} · n={{ r.range.n }}</span>
+                    {% else %}<span class="hint">אין שלבים שהסתיימו</span>{% endif %}</td>
+                <td data-l="ידני"><input class="form-control form-control-sm m n dur" type="number" step="0.5" min="0" max="120" value="{{ r.manual_months if r.manual_months is not none else '' }}"></td>
+                <td class="ld-hide-sm"><input class="form-control form-control-sm note" type="text" value="{{ r.note or '' }}" placeholder="למה"></td>
+                <td data-l="בשימוש"><span class="eff n">{{ r.effective_months if r.effective_months is not none else '—' }}</span>
+                    <span class="src k-{{ kind }}" title="{{ sources[r.source] }}">{{ sources[r.source] }}</span>{% if r.source_n %}<span class="src-n {{ 'thin' if r.source_n < min_n }}">n={{ r.source_n }}</span>{% endif %}</td>
                 <td><button class="btn btn-outline-info btn-sm save-dur">שמור</button> <span class="st"></span></td>
             </tr>
             {% endfor %}
@@ -138,6 +182,24 @@
         <div class="sub mb-2">כל משאב בכרטיס משלו: כמה ממנו פרויקט <b>אחד</b> צריך בזמן שהוא בכל שלב. שדה ריק = לא נדרש בשלב הזה.
             <b>אחוז משרה</b>: 100 = אדם אחד במשרה מלאה לאורך כל השלב, 50 = חצי מזמנו, 20 = יום בשבוע. כך 10 פרויקטים בשלב עם 20% משגיח = 2 משגיחים במקביל.
             סימון "נדרש" ממלא 100% — אפשר לשנות. ליחידה אחרת (ימי עבודה, צוותי קבלן, מנופים) — כתוב אותה כשאתה מוסיף משאב.</div>
+        {# ⑩ completeness per sector for this type × station: a stage counts once it has any resource #}
+        {% set secs = [] %}{% for r in rows %}{% for x in r.sectors %}{% if x not in secs %}{% set _ = secs.append(x) %}{% endif %}{% endfor %}{% endfor %}
+        {% set tot = namespace(d=0) %}{% for r in rows %}{% if r.requirements %}{% set tot.d = tot.d + 1 %}{% endif %}{% endfor %}
+        <div class="rings">
+            {% for sec in secs %}
+            {% set c = namespace(d=0, t=0) %}{% for r in rows %}{% if sec in r.sectors %}{% set c.t = c.t + 1 %}{% if r.requirements %}{% set c.d = c.d + 1 %}{% endif %}{% endif %}{% endfor %}
+            <div class="ring">
+                <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#1a2d47" stroke-width="3.2"/>
+                    <circle class="arc" cx="18" cy="18" r="15.9" fill="none" stroke="{{ '#53c556' if c.d == c.t else '#00d4ff' }}" stroke-width="3.2" stroke-linecap="round"
+                            pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100" data-off="{{ (100 - 100 * c.d / c.t)|round(1) if c.t else 100 }}"/></svg>
+                <div class="lbl"><b>{{ sec }}</b><span class="n">{{ c.d }}</span> מתוך <span class="n">{{ c.t }}</span> שלבים מוגדרים</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% if tot.d < rows|length %}
+        <div class="ld-note mb-2">עומס = מספר פרויקטים. כדי לראות אנשים, יש להשלים משאבים — {{ tot.d }} מתוך {{ rows|length }} שלבים של {{ types[ptype] }} מוגדרים.
+            {% if not resources %}התחילו בהוספת המשאב הראשון למטה (למשל «משגיח»), ואז סמנו באילו שלבים הוא נדרש.{% else %}סמנו בכל כרטיס משאב את השלבים שבהם הוא נדרש.{% endif %}</div>
+        {% endif %}
         {% for res in resources %}
         {% set ns = namespace(c=0) %}{% for r in rows %}{% if res.id in r.requirements %}{% set ns.c = ns.c + 1 %}{% endif %}{% endfor %}
         <details class="res-card" {% if loop.first %}open{% endif %}>
@@ -149,7 +211,7 @@
             <div class="res-grid">
                 {% for r in rows %}
                 {% set pct = res.unit == percent_unit %}
-                <div class="res-row" data-stage="{{ r.stage }}">
+                <div class="res-row{{ ' on' if res.id in r.requirements }}" data-stage="{{ r.stage }}" style="--i: {{ loop.index0 }}">
                     <label class="d-flex gap-2 align-items-center" style="flex:1; cursor:pointer">
                         <input type="checkbox" class="need" {% if res.id in r.requirements %}checked{% endif %} data-default="{{ default_percent if pct else 1 }}">
                         <span>{{ r.stage }}</span>
@@ -163,7 +225,7 @@
             </div>
         </details>
         {% else %}
-        <div class="hint">עוד אין משאבים. הוסף את הראשון למטה.</div>
+        <div class="ld-note" style="text-align:center; padding:1.2rem">אין עדיין משאבים — ולכן כל גרפי העומס סופרים פרויקטים ולא אנשים. הוסיפו את הראשון למטה.</div>
         {% endfor %}
         <div class="hint mt-2">כל שדה נשמר כשיוצאים ממנו. <span class="st" id="req-msg"></span></div>
         <hr style="border-color:var(--border)">
@@ -220,6 +282,12 @@
     });
     document.querySelectorAll("input.req").forEach(function (inp) {
         inp.addEventListener("change", async function () { saveReq(inp); });
+    });
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+        document.querySelectorAll(".ring .arc").forEach(function (a) { a.setAttribute("stroke-dashoffset", a.dataset.off); });
+    }); });
+    document.querySelectorAll("input.req").forEach(function (inp) {
+        inp.addEventListener("change", function () { const row = inp.closest(".res-row"); if (row) row.classList.toggle("on", inp.value !== ""); });
     });
     const add = document.getElementById("res-add");
     if (add) add.addEventListener("click", async function () {
