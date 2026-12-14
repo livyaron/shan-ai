@@ -39,21 +39,23 @@ const MobileLessons = () => {
     setParams(next, { replace: true });
   };
 
+  const managed = useMemo(() => projects.filter((p) => p.managerId === currentUser.id).map((p) => p.id), [projects, currentUser.id]);
+
   const list = useMemo(() => {
     const q = query.trim();
-    return scopedLessons(lessons, currentUser, showAll)
+    return scopedLessons(lessons, currentUser, showAll, managed)
       .filter((l) => !projectId || String(l.projectId) === projectId)
       .filter((l) => !q || l.title.includes(q) || l.project.includes(q) || l.description.includes(q))
       .map((l) => ({ lesson: l, action: taskLabel.get(l.id) }))
       .filter((x) => !actionOnly || x.action)
       // Same order as the computer's list: what waits for me first, then newest.
       .sort((a, b) => Number(!!b.action) - Number(!!a.action) || b.lesson.date.localeCompare(a.lesson.date) || b.lesson.id - a.lesson.id);
-  }, [lessons, currentUser, showAll, projectId, query, actionOnly, taskLabel]);
+  }, [lessons, currentUser, showAll, managed, projectId, query, actionOnly, taskLabel]);
 
   const projectOptions = useMemo(() => {
-    const ids = new Set(scopedLessons(lessons, currentUser, showAll).map((l) => l.projectId).filter((x): x is number => x != null));
+    const ids = new Set(scopedLessons(lessons, currentUser, showAll, managed).map((l) => l.projectId).filter((x): x is number => x != null));
     return projects.filter((p) => ids.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, "he"));
-  }, [lessons, currentUser, showAll, projects]);
+  }, [lessons, currentUser, showAll, managed, projects]);
 
   useEffect(() => setShown(PAGE), [query, projectId, showAll, actionOnly]);
 

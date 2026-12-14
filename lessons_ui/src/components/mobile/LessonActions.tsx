@@ -52,7 +52,7 @@ const TaskBody = ({ task, lesson, approval }: { task: LessonTask; lesson: Lesson
     case "admin_final":
       return <AdminFinal lesson={lesson} />;
     case "referent_decide":
-      return <ReferentDecide lesson={lesson} reviewId={task.rowId!} />;
+      return <ReferentDecide lesson={lesson} reviewId={task.rowId} />;
     case "referent_feedback":
     case "pm_feedback":
       return <Feedback task={task} />;
@@ -215,7 +215,7 @@ const AdminFinal = ({ lesson }: { lesson: Lesson }) => {
 
 // ---------------------------------------------------------------- referent decision
 
-const ReferentDecide = ({ lesson, reviewId }: { lesson: Lesson; reviewId: number }) => {
+const ReferentDecide = ({ lesson, reviewId }: { lesson: Lesson; reviewId?: number }) => {
   const workflow = useLessonWorkflow();
   const [decision, setDecision] = useState("");
   const [text, setText] = useState("");
