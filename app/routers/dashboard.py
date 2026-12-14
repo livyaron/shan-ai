@@ -568,6 +568,10 @@ async def user_registration_qr(
     return StreamingResponse(buf, media_type="image/png")
 
 
+NO_TELEGRAM_DEFAULT = ("לא נשמר: למשתמש הזה אין טלגרם, ולכן הסיסמה הראשונית לא תכניס אותו לעולם. "
+                       "לחץ \"איפוס סיסמה\" ומסור לו את הסיסמה שתוצג")
+
+
 @router.post("/users/{user_id}/edit")
 async def edit_user(
     user_id: int,
@@ -580,7 +584,7 @@ async def edit_user(
     session: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
 ):
-    from app.utils.auth import hash_password, is_default_password
+    from app.utils.auth import DEFAULT_PASSWORD, hash_password, is_default_password
 
     if not current_user.is_admin and current_user.id != user_id:
         return RedirectResponse("/dashboard/users?error=אין+הרשאה+לערוך+משתמש+זה", status_code=303)
@@ -588,6 +592,11 @@ async def edit_user(
     user = await session.get(User, user_id)
     if not user:
         return RedirectResponse("/dashboard/users?error=משתמש+לא+נמצא", status_code=303)
+
+    # The initial password never opens a session by itself — it sends a Telegram code. A user
+    # without Telegram (a shared referent account) given it can never log in (14/12/2026).
+    if password.strip() == DEFAULT_PASSWORD and not getattr(user, "telegram_id", None):
+        return RedirectResponse("/dashboard/users?error=" + NO_TELEGRAM_DEFAULT.replace(" ", "+"), status_code=303)
 
     user.username = username
     # A user may edit their own details, never their own role (the form posts it either way).

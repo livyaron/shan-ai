@@ -72,7 +72,8 @@ async def _send_telegram_code(telegram_id: int, code: str) -> None:
 async def start_password_setup(user: User) -> str | None:
     """Send the code. Returns the error to show, or None when it is on its way."""
     if not getattr(user, "telegram_id", None):
-        return "הסיסמה הראשונית אינה מאפשרת כניסה. פנה למנהל המערכת לאיפוס סיסמה"
+        return ("הסיסמה הראשונית לא מכניסה משתמש בלי טלגרם. מנהל המערכת צריך ללחוץ "
+                "\"איפוס סיסמה\" בדף המשתמשים ולמסור לך את הסיסמה שתוצג")
     now = time.monotonic()
     pending = _codes.get(user.id)
     if pending and now - pending["sent"] < CODE_RESEND_SECONDS:
