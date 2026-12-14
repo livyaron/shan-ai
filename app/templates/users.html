@@ -431,7 +431,7 @@
                     <div class="mb-3">
                         <label class="form-label small" style="color:#a0a8c0;">סיסמה חדשה (אופציונלי)</label>
                         <input type="password" name="password" id="edit_password" class="form-control"
-                               placeholder="השאר ריק לשמירה על הסיסמה הקיימת">
+                               autocomplete="new-password" placeholder="השאר ריק לשמירה על הסיסמה הקיימת">
                         <small class="text-muted">💡 אם תרצה להגדיר סיסמה חדשה, הזן אותה כאן</small>
                     </div>
                     {% if current_user.is_admin %}
@@ -658,6 +658,7 @@ function openEdit(idx) {
     const u = USERS_DATA[idx];
     _editUserId = u.id;
     resetPasswordBoxClear();
+    document.getElementById('edit_password').value = '';
     document.getElementById('editForm').action = '/dashboard/users/' + u.id + '/edit';
     document.getElementById('edit_username').value = u.username;
     document.getElementById('edit_role').value = u.role;
@@ -688,6 +689,8 @@ async function resetPassword() {
             return;
         }
         document.getElementById('resetPwValue').textContent = data.password;
+        // "שמור" after a reset must not overwrite the new password with whatever sits in this field
+        document.getElementById('edit_password').value = '';
         document.getElementById('resetPwResult').style.display = 'block';
     } catch (e) {
         alert('❌ שגיאת רשת באיפוס הסיסמה');
