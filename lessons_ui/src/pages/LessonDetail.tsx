@@ -808,8 +808,8 @@ const LessonDetail = () => {
                 disabled={!referentDecision || !referentResponseText.trim()}
                 onClick={async () => {
                   const review = lessonRefReviews.find((r) => r.referentId === currentUser.id && r.lessonId === lesson.id);
-                  if (!review) return;
-                  const next = await workflow.sendReferentDecision(lesson.id, review.id, referentDecision, referentResponseText);
+                  // No row yet (handed over after approval) → the workflow creates it.
+                  const next = await workflow.sendReferentDecision(lesson.id, review?.id, referentDecision, referentResponseText);
                   toast({ title: next === WF_REJECTED ? "הלקח נדחה" : "הלקח הועבר לאישור מנהל מערכת ✓" });
                   setReferentDecision("");
                   setReferentResponseText("");

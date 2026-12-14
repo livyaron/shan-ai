@@ -319,6 +319,8 @@ interface AppContextType {
   updateWorkflowStatus: (lessonId: number, status: string, note?: string, eventType?: string) => Promise<void>;
   returnLessonToCreator: (lessonId: number, reason: string, customReason?: string) => Promise<void>;
   updateReferentDecision: (reviewId: number, decision: string, responseText: string) => Promise<void>;
+  /** The current user's review row on a lesson they hold — created when missing (never a second one). */
+  ensureReferentReview: (lessonId: number) => Promise<number>;
   fetchLessonWorkflowEvents: (lessonId: number) => Promise<LessonWorkflowEvent[]>;
   workflowEventsVersion: number;
 
@@ -1918,6 +1920,21 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
   }, [lessons, users, addNotification, logActivity, currentUser.role, applyWorkflowTransition]);
 
 
+  const ensureReferentReview = useCallback(async (lessonId: number): Promise<number> => {
+    const have = referentReviews.find((r) => r.lessonId === lessonId && r.referentId === currentUser.id);
+    if (have) return have.id;
+    const { data, error } = await supabase.from("referent_reviews" as any).insert({
+      lesson_id: lessonId,
+      referent_id: currentUser.id,
+      reason: "הלקח בטיפולו",
+      priority: "medium",
+    }).select();
+    if (error || !data?.length) throw new Error(error?.message || "לא נוצרה שורת התייחסות");
+    const row = mapDbReferentReview((data as any[])[0]);
+    setReferentReviews((prev) => [...prev, row]);
+    return row.id;
+  }, [referentReviews, currentUser.id]);
+
   const updateReferentDecision = useCallback(async (reviewId: number, decision: string, responseText: string) => {
     const respondedAt = new Date().toISOString();
     await supabase.from("referent_reviews" as any).update({
@@ -2109,6 +2126,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
         updateWorkflowStatus,
         returnLessonToCreator,
         updateReferentDecision,
+        ensureReferentReview,
         fetchLessonWorkflowEvents,
         workflowEventsVersion,
 

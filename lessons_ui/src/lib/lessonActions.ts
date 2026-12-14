@@ -115,10 +115,13 @@ export interface LessonTask {
 const actionable = (l: LessonLike) => l.status === "approved" || l.status === "distributed";
 
 /** The referent's decision card (computer: "טיפול רפרנט"). */
+/** The referent's decision box. The lesson's holder (assignedTo) always gets it — a review row
+ *  is created on send if the lesson was handed over after approval and has none for them
+ *  (14/12/2026: the box vanished for the referent holding the lesson). */
 export const canReferentDecide = (lesson: LessonLike, user: UserLike, reviews: ReviewLike[]): boolean =>
   (user.role === "referent" || user.id === lesson.assignedTo) &&
   lesson.workflowStatus === WF_IN_REFERENT &&
-  reviews.some((r) => r.lessonId === lesson.id && r.referentId === user.id);
+  (lesson.assignedTo === user.id || reviews.some((r) => r.lessonId === lesson.id && r.referentId === user.id));
 
 export const canAdminFinalize = (lesson: LessonLike, user: UserLike): boolean =>
   user.role === "admin" && lesson.workflowStatus === WF_AWAITING_ADMIN;

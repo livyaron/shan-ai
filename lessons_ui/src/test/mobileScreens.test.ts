@@ -90,3 +90,18 @@ describe("installed app: no pull-to-refresh", () => {
     expect(css).toMatch(/html,\s*body\s*\{\s*overscroll-behavior-y:\s*none;/);
   });
 });
+
+describe("'mine' = what is in my handling (14/12/2026)", () => {
+  const handled = [
+    { id: 10, createdBy: "x", assignedTo: "r1" },                 // assigned to the referent
+    { id: 11, createdBy: "x", distributedTo: [7] },               // distributed to a project pm manages
+    { id: 12, createdBy: "x", assignedTo: "pm" },                 // assigned to the pm
+    { id: 13, createdBy: "x", distributedTo: [8] },               // someone else's project
+  ];
+  it("a referent sees the lessons assigned to them without any filter", () => {
+    expect(ids(myScope(handled, { id: "r1", role: "referent" }))).toEqual([10]);
+  });
+  it("a project manager sees lessons assigned to them and distributed to their projects", () => {
+    expect(ids(scopedLessons(handled, { id: "pm", role: "project_manager" }, false, [7]))).toEqual([11, 12]);
+  });
+});

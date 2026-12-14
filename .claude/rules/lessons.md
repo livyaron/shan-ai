@@ -46,6 +46,10 @@ Condensed 2026-11-16. Full text with history: `docs/rules-history/lessons.md` �
 - `summarize-lessons` saves only COMPLETE answers (`lessons_ai.summary_complete`: reached its `ציון ביטחון` line) in `ai_summary_cache`, keyed by `lessons_ai.prompt_key` (sha256 of the exact prompt; project lists sorted). Same prompt → saved answer, no model call; `cacheOnly: true` never reaches the model (204 when nothing saved).
 - "ממתינים לאישור" = `lessonActions.awaitsAdminApproval` (status `new` or `ממתין לאישור מנהל מערכת`) — the same set `pendingTasks` gives the admin (a test holds them equal).
 
+## Who sees what, and the referent box (14/12/2026)
+- `lessonScope.myScope` is the ONE "mine" rule (computer list + phone): referent = created by / **assigned to** / distributed to them; everyone else = created by / assigned to / distributed to a project they manage (`managerId`). Default = mine; "כל הלקחים" widens.
+- `lessonActions.canReferentDecide`: the lesson's holder (`assignedTo`) always gets the decision box, even with no `referent_reviews` row (a lesson handed over after approval has none); `ensureReferentReview` creates the row on send, never a second one.
+
 ## Single-source lists (keep both sides in step)
 - App start: `GET /lessons/api/_bootstrap`. `lessons_gateway.BOOTSTRAP_READS` = `STARTUP_TABLES` in `lessons_ui/src/lib/startupData.ts` (tested equal). Each read passes `la.check_request` + `la.forward_headers`; a failed table comes back under `errors` and only it is re-fetched; no route/network error = old path; 401 = login page. A new startup table goes in both places.
 - Form fields: `lessons_ui/src/lib/fieldConfigs.ts` is the only reader of `form_field_configs` for screens (`findField` / `labelsFor`); any screen that writes the table calls `fieldConfigs.invalidate()`.

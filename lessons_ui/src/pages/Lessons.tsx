@@ -194,7 +194,7 @@ const Lessons = () => {
     : [];
 
   // Default scope and "all lessons" — one rule with the phone list (lib/lessonScope.ts).
-  const userLessons = scopedLessons(lessons, currentUser, showAll);
+  const userLessons = scopedLessons(lessons, currentUser, showAll, myManagedProjectIds);
 
   const getLessonOrigin = (lesson: typeof lessons[0]) => {
     if (lesson.createdBy === currentUser.id) return "created";
